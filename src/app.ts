@@ -37,6 +37,7 @@ import {
   ANGLE_SNAP,
   BUNDLED_FONTS,
   CANVAS_BACKGROUND_BY_THEME,
+  isChalkboard,
   DEFAULT_GRID_SIZE,
   DEFAULT_STYLE,
   DRAG_THRESHOLD,
@@ -434,7 +435,12 @@ export class App implements CloudHost {
   }
 
   applyTheme(): void {
-    document.documentElement.dataset.theme = this.state.theme;
+    // The chalkboards are dark rooms: the interface takes the dark look, and
+    // data-board says which board for the few things that follow its colour.
+    const board = isChalkboard(this.state.theme);
+    document.documentElement.dataset.theme = board ? "dark" : this.state.theme;
+    if (board) document.documentElement.dataset.board = this.state.theme;
+    else delete document.documentElement.dataset.board;
   }
 
   /* ---------------------------------------------------------------- *
@@ -3178,7 +3184,22 @@ export class App implements CloudHost {
     this.notify();
   }
 
+  /** The light or dark look to go back to when a chalkboard is put away. */
+  private plainTheme: "light" | "dark" = "light";
+
+  /**
+   * The chalkboard button: black board, then deep-green board, then back to
+   * the look that was on before. Returns the theme now showing.
+   */
+  cycleChalkboard(): AppState["theme"] {
+    const next =
+      this.state.theme === "blackboard" ? "greenboard" : this.state.theme === "greenboard" ? this.plainTheme : "blackboard";
+    this.setTheme(next);
+    return next;
+  }
+
   setTheme(theme: AppState["theme"]): void {
+    if (!isChalkboard(this.state.theme)) this.plainTheme = this.state.theme;
     this.state.theme = theme;
     if (
       this.state.viewBackgroundColor === CANVAS_BACKGROUND_BY_THEME.light ||

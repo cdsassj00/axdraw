@@ -164,7 +164,12 @@ export interface ItemStyle {
   elbowed: boolean;
 }
 
-export type Theme = "light" | "dark";
+/**
+ * How the canvas is shown. The two boards are chalkboards: everything works
+ * as usual, but what is drawn looks like chalk on a black or deep-green
+ * board. A theme is a way of looking — the stored drawing is the same.
+ */
+export type Theme = "light" | "dark" | "blackboard" | "greenboard";
 
 export interface AppState {
   tool: ToolType;
