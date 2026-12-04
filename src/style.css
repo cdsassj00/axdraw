@@ -1976,3 +1976,11 @@ input[type="range"] {
 .cb-file { cursor: pointer; }
 .cb-file:hover { border-color: var(--accent); }
 .cb-file[draggable="true"]:active { cursor: grabbing; }
+
+/* Chalkboard: text being typed is chalk too, like the drawing around it. */
+:root[data-board] .ax-text-editor {
+  color: #f3f1ea !important;
+  caret-color: #f3f1ea;
+}
+:root[data-board="blackboard"] { --board: #1b1c1e; }
+:root[data-board="greenboard"] { --board: #1d3b2f; }

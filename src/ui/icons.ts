@@ -30,6 +30,7 @@ export const icons: Record<string, string> = {
   plus: wrap('<path d="M12 5v14M5 12h14"/>'),
   minus: wrap('<path d="M5 12h14"/>'),
   help: wrap('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.6"/><circle cx="12" cy="17" r="0.9" fill="currentColor"/>'),
+  chalkboard: wrap('<rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M7 20h10M12 16.5V20M7 9.5c1.6-1.4 3-1.4 4.4 0s2.8 1.4 4.4 0"/>'),
   moon: wrap('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>'),
   sun: wrap('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/>'),
   download: wrap('<path d="M12 3.5v11"/><path d="M8 11l4 4 4-4"/><path d="M4.5 17v2A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5v-2"/>'),

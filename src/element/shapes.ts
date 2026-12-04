@@ -23,6 +23,9 @@ const freedrawCache = new Map<string, { version: number; path: Path2D; svg: stri
 export function invalidateShape(id: string): void {
   shapeCache.delete(id);
   freedrawCache.delete(id);
+  // ...and the chalkboard copy of the same element (scene/chalk.ts).
+  shapeCache.delete(`${id}~chalk`);
+  freedrawCache.delete(`${id}~chalk`);
 }
 
 export function clearShapeCache(): void {

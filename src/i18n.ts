@@ -235,6 +235,10 @@ const ko: Dict = {
   "the password needs at least 4 characters": "비밀번호는 4자 이상이어야 합니다",
   "this board already has an instructor password": "이 게시판에는 이미 강사 비밀번호가 있습니다",
   "Click to open — or drag it out to save": "누르면 열립니다 — 바탕화면·폴더로 끌어다 놓으면 저장됩니다",
+  "Blackboard": "블랙보드",
+  "Deep-green board": "딥그린 보드",
+  "Chalkboard off": "칠판 끄기",
+  "Chalkboard": "칠판 (분필)",
 };
 
 const ja: Dict = {

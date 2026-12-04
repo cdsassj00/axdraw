@@ -135,4 +135,13 @@ export const THEME_FILTER = "invert(93%) hue-rotate(180deg)";
 export const CANVAS_BACKGROUND_BY_THEME: Record<Theme, string> = {
   light: "#faf7f2",
   dark: "#1a1715",
+  blackboard: "#1b1c1e",
+  greenboard: "#1d3b2f",
 };
+
+/** The chalkboard themes. */
+export function isChalkboard(theme: Theme): theme is "blackboard" | "greenboard" {
+  return theme === "blackboard" || theme === "greenboard";
+}
+
+

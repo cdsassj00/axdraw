@@ -2315,6 +2315,121 @@ try {
     await context.close();
   }
 
+  /* ---------------- chalkboards ---------------- */
+
+  // Blackboard and deep-green board: everything works as usual, what is drawn
+  // looks like chalk, and the stored drawing is not touched.
+  {
+    const context = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    const tab = await context.newPage();
+    tab.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+    await tab.goto(BASE, { waitUntil: "networkidle" });
+    await tab.waitForFunction(() => Boolean(window.axdraw));
+    await tab.evaluate(() => {
+      document.querySelector(".welcome")?.remove();
+      const app = window.axdraw;
+      app.elements = [{ id: "chalk-box", type: "rectangle", x: 300, y: 250, width: 300, height: 200, angle: 0,
+        strokeColor: "#1e1e1e", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 4, strokeStyle: "solid",
+        roughness: 0, opacity: 100, groupIds: [], frameId: null, roundness: null, seed: 3, version: 1, versionNonce: 1,
+        isDeleted: false, boundElements: null, updated: 1, link: null, locked: false }];
+      app.state.scrollX = 0; app.state.scrollY = 0; app.state.zoom = 1;
+      app.state.selectedIds = new Set();
+      app.commit();
+    });
+    const look = () => tab.evaluate(async () => {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      const canvas = document.querySelector(".ax-canvas--static");
+      const ctx = canvas.getContext("2d");
+      const dpr = canvas.width / canvas.clientWidth;
+      const at = (x, y, w, h) => [...ctx.getImageData(x * dpr, y * dpr, w * dpr, h * dpr).data];
+      const board = at(100, 600, 1, 1);
+      // Along the top edge of the box: how bright the stroke is, and how much of it took.
+      const edge = at(320, 246, 260, 9);
+      let brightest = 0, inked = 0;
+      for (let i = 0; i < edge.length; i += 4) {
+        const light = (edge[i] + edge[i + 1] + edge[i + 2]) / 3;
+        brightest = Math.max(brightest, light);
+        if (Math.abs(light - (board[0] + board[1] + board[2]) / 3) > 40) inked++;
+      }
+      return { board: board.slice(0, 3), brightest: Math.round(brightest), coverage: inked / (edge.length / 4),
+        dataset: [document.documentElement.dataset.theme, document.documentElement.dataset.board ?? null] };
+    });
+    const plain = await look();
+    await tab.click(".chalk-btn");
+    const black = await look();
+    check(
+      "the chalkboard button shows the drawing as white chalk on a black board",
+      black.dataset[1] === "blackboard" && black.dataset[0] === "dark" && Math.max(...black.board) < 60 && black.brightest > 200,
+      JSON.stringify(black),
+    );
+    check(
+      "chalk strokes are grainy, not a solid line",
+      black.coverage > 0.15 && black.coverage < plain.coverage * 0.97,
+      `chalk ${black.coverage.toFixed(2)} vs ink ${plain.coverage.toFixed(2)}`,
+    );
+    await tab.click(".chalk-btn");
+    const green = await look();
+    check(
+      "pressing again gives the deep-green board",
+      green.dataset[1] === "greenboard" && green.board[1] > green.board[0] + 15 && green.board[1] > green.board[2] + 5 && green.brightest > 200,
+      JSON.stringify(green),
+    );
+    // Drawing works the same, and a new stroke is chalk while it is drawn.
+    await tab.keyboard.press("p");
+    await tab.mouse.move(200, 550);
+    await tab.mouse.down();
+    for (let i = 1; i <= 20; i++) await tab.mouse.move(200 + i * 12, 550 + Math.sin(i / 3) * 20);
+    const midStroke = await tab.evaluate(() => {
+      const active = document.querySelector(".ax-canvas--active");
+      const data = active.getContext("2d").getImageData(0, 0, active.width, active.height).data;
+      let light = 0, dark = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 120) continue;
+        if ((data[i] + data[i + 1] + data[i + 2]) / 3 > 180) light++;
+        else dark++;
+      }
+      return { light, dark };
+    });
+    await tab.mouse.up();
+    await tab.keyboard.press("Escape");
+    check("a stroke is chalk-coloured while it is being drawn", midStroke.light > 50 && midStroke.light > midStroke.dark * 5, JSON.stringify(midStroke));
+    const stored = await tab.evaluate(() => {
+      const app = window.axdraw;
+      return { colours: app.elements.filter((e) => !e.isDeleted).map((e) => e.strokeColor), count: app.elements.filter((e) => !e.isDeleted).length, theme: app.state.theme };
+    });
+    check(
+      "the stored drawing keeps its own colours",
+      stored.count === 2 && stored.colours.every((c) => c === "#1e1e1e") && stored.theme === "greenboard",
+      JSON.stringify(stored),
+    );
+    const exported = await tab.evaluate(async () => {
+      const app = window.axdraw;
+      const blob = await new Promise((resolve) => {
+        const originalCreate = URL.createObjectURL;
+        const originalClick = HTMLAnchorElement.prototype.click;
+        URL.createObjectURL = (value) => { resolve(value); return originalCreate.call(URL, value); };
+        HTMLAnchorElement.prototype.click = function () {};
+        void app.exportPng({ scale: 1 }).then(() => { HTMLAnchorElement.prototype.click = originalClick; URL.createObjectURL = originalCreate; });
+      });
+      const bitmap = await createImageBitmap(blob);
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width; canvas.height = bitmap.height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0);
+      return [...ctx.getImageData(2, 2, 1, 1).data].slice(0, 3);
+    });
+    check("an exported picture is the chalkboard too", exported[1] > exported[0] + 15 && Math.max(...exported) < 110, JSON.stringify(exported));
+    await tab.click(".chalk-btn");
+    const back = await look();
+    check(
+      "a third press puts the board away",
+      back.dataset[1] === null && back.dataset[0] === "light" && Math.min(...back.board) > 200 && back.brightest > 200,
+      JSON.stringify(back),
+    );
+    await context.close();
+  }
+
   check("no console or page errors", errors.length === 0, errors.join(" | "));
 
   console.log(`\n${passed} passed, ${failed} failed`);

@@ -17,7 +17,7 @@ import {
 } from "../constants";
 import type { Arrowhead, AxElement, FontFamily, ItemStyle, ToolType } from "../types";
 import { openConfirmDialog, openExportDialog, openHelpDialog, showToast } from "./dialogs";
-import { COFFEE_URL, CREDIT_LABEL, CREDIT_URL } from "../constants";
+import { COFFEE_URL, CREDIT_LABEL, CREDIT_URL, isChalkboard } from "../constants";
 import { openTemplateDialog } from "./templates";
 import { openAiDrawDialog } from "./aiDraw";
 import { toggleAiChat } from "./aiChat";
@@ -333,6 +333,16 @@ export function createUI(app: App): void {
           title: "Show grid — Ctrl+'",
           active: app.state.gridEnabled,
           onClick: () => app.toggleGrid(),
+        }),
+        button({
+          icon: iconEl("chalkboard"),
+          title: "Chalkboard — black board, deep-green board, off",
+          active: isChalkboard(app.state.theme),
+          className: "chalk-btn",
+          onClick: () => {
+            const now = app.cycleChalkboard();
+            showToast(root, t(now === "blackboard" ? "Blackboard" : now === "greenboard" ? "Deep-green board" : "Chalkboard off"));
+          },
         }),
         button({
           icon: iconEl(app.state.theme === "dark" ? "sun" : "moon"),
@@ -993,6 +1003,8 @@ function openMainMenu(app: App, root: HTMLElement, anchor: HTMLElement, refresh:
       app.state.viewMode = !app.state.viewMode;
       app.setTool("selection", false);
     })),
+    menuItem("chalkboard", "Blackboard", null, run(() => app.setTheme(app.state.theme === "blackboard" ? "light" : "blackboard"))),
+    menuItem("chalkboard", "Deep-green board", null, run(() => app.setTheme(app.state.theme === "greenboard" ? "light" : "greenboard"))),
     menuItem(app.state.theme === "dark" ? "sun" : "moon", "Toggle theme", null, run(() =>
       app.setTheme(app.state.theme === "dark" ? "light" : "dark"),
     )),

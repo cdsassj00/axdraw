@@ -82,6 +82,8 @@ export const COMMANDS: Command[] = [
   { id: "view.zoomSelection", label: "Zoom to selection", ko: "선택 영역 맞춤", group: "보기", shortcut: "Shift+2", run: (a) => a.zoomToSelection(), enabled: hasSelection },
   { id: "view.zoom100", label: "Reset zoom to 100%", ko: "확대 100%", group: "보기", shortcut: "Ctrl+0", run: (a) => a.setZoom(1) },
   { id: "view.grid", label: "Toggle grid", ko: "격자 전환", group: "보기", shortcut: "Ctrl+'", run: (a) => a.toggleGrid() },
+  { id: "view.blackboard", label: "Blackboard (chalk)", ko: "블랙보드 (분필)", group: "보기", run: (a) => a.setTheme(a.state.theme === "blackboard" ? "light" : "blackboard") },
+  { id: "view.greenboard", label: "Deep-green board (chalk)", ko: "딥그린 보드 (분필)", group: "보기", run: (a) => a.setTheme(a.state.theme === "greenboard" ? "light" : "greenboard") },
   { id: "view.theme", label: "Toggle dark mode", ko: "다크 모드 전환", group: "보기", run: (a) => a.setTheme(a.state.theme === "dark" ? "light" : "dark") },
 
   // File

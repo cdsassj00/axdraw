@@ -6,7 +6,10 @@ import {
   FONT_STACKS,
   SCENE_VERSION,
   THEME_FILTER,
+  CANVAS_BACKGROUND_BY_THEME,
+  isChalkboard,
 } from "../constants";
+import { chalkElement } from "./chalk";
 import { getCommonVisualBounds, hasPoints, normalizePoints } from "../element/bounds";
 import { formatFileSize, middleTruncate } from "../element/filecard";
 import { getDashArray, getElementShape, getFreedrawStroke } from "../element/shapes";
@@ -202,17 +205,24 @@ export function exportToSvgString(
   const offsetX = -bounds.x1 + padding;
   const offsetY = -bounds.y1 + padding;
 
-  const body = list.map((element) => elementToSvg(element, files)).join("\n");
+  const body = list
+    .map((element) => elementToSvg(isChalkboard(options.theme) ? chalkElement(element) : element, files))
+    .join("\n");
   const background = options.exportBackground
     ? `<rect width="${width}" height="${height}" fill="${options.viewBackgroundColor}"/>`
     : "";
+  const chalk = isChalkboard(options.theme);
   const filter = options.theme === "dark" ? ` filter="${THEME_FILTER}"` : "";
+  const board = chalk && options.exportBackground
+    ? `<rect width="${width}" height="${height}" fill="${CANVAS_BACKGROUND_BY_THEME[options.theme]}"/>`
+    : "";
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width * options.scale}" height="${height * options.scale}" viewBox="0 0 ${width} ${height}">
   <!-- Created with ${APP_NAME} -->
+  ${board}
   <g${filter}>
-    ${background}
+    ${chalk ? "" : background}
     <g transform="translate(${offsetX} ${offsetY})">
 ${body}
     </g>
