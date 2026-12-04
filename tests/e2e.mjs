@@ -2315,6 +2315,81 @@ try {
     await context.close();
   }
 
+  /* ---------------- font weights ---------------- */
+
+  // Text can be made lighter or heavier, and each step really looks different.
+  {
+    const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+    const tab = await context.newPage();
+    tab.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+    await tab.goto(BASE, { waitUntil: "networkidle" });
+    await tab.waitForFunction(() => Boolean(window.axdraw));
+    await tab.evaluate(() => document.querySelector(".welcome")?.remove());
+    await tab.keyboard.press("t");
+    await tab.mouse.click(300, 300);
+    await tab.keyboard.type("굵기 Weight");
+    await tab.keyboard.press("Escape");
+    const pick = () => tab.evaluate(() => {
+      const app = window.axdraw;
+      const text = app.elements.find((element) => element.type === "text" && !element.isDeleted);
+      app.state.tool = "selection";
+      app.state.selectedIds = new Set([text.id]);
+      app.commit();
+    });
+    await pick();
+    const ink = () => tab.evaluate(async () => {
+      await document.fonts.ready;
+      window.axdraw.refreshTextMetrics();
+      window.axdraw.state.selectedIds = new Set();
+      window.axdraw.commit();
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      const canvas = document.querySelector(".ax-canvas--static");
+      const dpr = canvas.width / canvas.clientWidth;
+      const data = canvas.getContext("2d").getImageData(250 * dpr, 260 * dpr, 500 * dpr, 120 * dpr).data;
+      let dark = 0;
+      for (let i = 0; i < data.length; i += 4) dark += 255 - (data[i] + data[i + 1] + data[i + 2]) / 3 > 60 ? 1 : 0;
+      return dark;
+    });
+    const amounts = [];
+    for (const weight of [300, 400, 500, 700, 900]) {
+      await pick();
+      await tab.click(`.weight-option[data-weight="${weight}"]`);
+      await tab.evaluate((w) => Promise.all([document.fonts.load(`${w} 20px Gaegu`, "굵기"), document.fonts.load(`${w} 20px Caveat`, "Weight")]), weight);
+      await tab.waitForTimeout(300);
+      amounts.push(await ink());
+    }
+    check(
+      "the five text weights each put more ink on the canvas than the one before",
+      amounts.every((amount, index) => index === 0 || amount > amounts[index - 1] * 1.03),
+      amounts.join(" < "),
+    );
+    await pick();
+    const state = await tab.evaluate(() => {
+      const text = window.axdraw.elements.find((element) => element.type === "text" && !element.isDeleted);
+      return { weight: text.fontWeight, active: document.querySelector(".weight-option.is-active")?.dataset.weight };
+    });
+    check("the chosen weight is stored on the text and marked in the panel", state.weight === 900 && state.active === "900", JSON.stringify(state));
+    await pick();
+    await tab.keyboard.press("Control+b");
+    await tab.keyboard.press("Control+b");
+    const toggled = await tab.evaluate(() => window.axdraw.elements.find((element) => element.type === "text" && !element.isDeleted).fontWeight);
+    check("Ctrl+B switches bold off and on", toggled === 700, String(toggled));
+    const svg = await tab.evaluate(() => {
+      const originalCreate = URL.createObjectURL;
+      const originalClick = HTMLAnchorElement.prototype.click;
+      let captured = null;
+      URL.createObjectURL = (blob) => { captured = blob; return originalCreate.call(URL, blob); };
+      HTMLAnchorElement.prototype.click = function () {};
+      window.axdraw.exportSvg({});
+      HTMLAnchorElement.prototype.click = originalClick;
+      URL.createObjectURL = originalCreate;
+      return captured ? captured.text() : "";
+    });
+    check("the weight is kept in an exported SVG", /font-weight="700"/.test(svg), svg.slice(0, 200));
+    await context.close();
+  }
+
   /* ---------------- chalkboards ---------------- */
 
   // Blackboard and deep-green board: everything works as usual, what is drawn

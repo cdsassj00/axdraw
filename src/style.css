@@ -475,6 +475,33 @@ body {
   color: var(--accent-strong);
 }
 
+.weight-options {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.weight-option {
+  padding: 7px 2px;
+  border: 1px solid var(--separator);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.weight-option:hover {
+  background: var(--button-hover);
+}
+
+.weight-option.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
 .slider-row {
   display: flex;
   align-items: center;

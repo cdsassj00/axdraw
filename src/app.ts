@@ -418,9 +418,9 @@ export class App implements CloudHost {
         : null;
       const width = container ? getContainerTextWidth(container) : Infinity;
       const wrapped = container
-        ? wrapText(text.originalText, text.fontSize, text.fontFamily, width, text.letterSpacing)
+        ? wrapText(text.originalText, text.fontSize, text.fontFamily, width, text.letterSpacing, text.fontWeight)
         : text.text;
-      const metrics = measureText(wrapped, text.fontSize, text.fontFamily, text.lineHeight, text.letterSpacing);
+      const metrics = measureText(wrapped, text.fontSize, text.fontFamily, text.lineHeight, text.letterSpacing, text.fontWeight);
       const nextWidth = container ? width : metrics.width;
       if (Math.abs(text.width - nextWidth) < 0.5 && Math.abs(text.height - metrics.height) < 0.5) {
         continue;
@@ -1525,8 +1525,8 @@ export class App implements CloudHost {
     const text = getBoundTextElement(container, this.elements);
     if (!text) return;
     const width = getContainerTextWidth(container);
-    const wrapped = wrapText(text.originalText, text.fontSize, text.fontFamily, width, text.letterSpacing);
-    const metrics = measureText(wrapped, text.fontSize, text.fontFamily, text.lineHeight, text.letterSpacing);
+    const wrapped = wrapText(text.originalText, text.fontSize, text.fontFamily, width, text.letterSpacing, text.fontWeight);
+    const metrics = measureText(wrapped, text.fontSize, text.fontFamily, text.lineHeight, text.letterSpacing, text.fontWeight);
     if (container.height < metrics.height + TEXT_CONTAINER_PADDING * 2) {
       mutateElement(container, { height: metrics.height + TEXT_CONTAINER_PADDING * 2 });
     }
@@ -2237,6 +2237,17 @@ export class App implements CloudHost {
           event.preventDefault();
           this.duplicate();
           return;
+        case "b": {
+          // Bold on/off for the selected text (or the text inside selected shapes).
+          const texts = this.getSelectedElements()
+            .map((element) => (element.type === "text" ? element : getBoundTextElement(element, this.elements)))
+            .filter((element): element is TextElement => Boolean(element));
+          if (texts.length === 0) break;
+          event.preventDefault();
+          const allBold = texts.every((text) => (text.fontWeight ?? 400) >= 700);
+          this.setStyle({ fontWeight: allBold ? 400 : 700 });
+          return;
+        }
         case "g":
           event.preventDefault();
           if (event.shiftKey) this.ungroup();
@@ -2504,7 +2515,7 @@ export class App implements CloudHost {
       // Plain text: drop it on the canvas as a text element.
     }
     const style = this.state.currentStyle;
-    const metrics = measureText(text, style.fontSize, style.fontFamily, style.lineHeight, style.letterSpacing);
+    const metrics = measureText(text, style.fontSize, style.fontFamily, style.lineHeight, style.letterSpacing, style.fontWeight);
     const element = newTextElement({
       x: this.lastPointerScene.x,
       y: this.lastPointerScene.y,
@@ -2745,7 +2756,7 @@ export class App implements CloudHost {
     for (const element of targets) {
       const updates: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(partial)) {
-        if (key === "fontSize" || key === "fontFamily" || key === "textAlign" || key === "lineHeight" || key === "letterSpacing") {
+        if (key === "fontSize" || key === "fontFamily" || key === "fontWeight" || key === "textAlign" || key === "lineHeight" || key === "letterSpacing") {
           if (element.type !== "text") continue;
         }
         if ((key === "startArrowhead" || key === "endArrowhead" || key === "elbowed") && element.type !== "arrow") {
@@ -2763,9 +2774,9 @@ export class App implements CloudHost {
           : null;
         const width = container ? getContainerTextWidth(container) : Infinity;
         const wrapped = container
-          ? wrapText(text.originalText, text.fontSize, text.fontFamily, width, text.letterSpacing)
+          ? wrapText(text.originalText, text.fontSize, text.fontFamily, width, text.letterSpacing, text.fontWeight)
           : text.originalText;
-        const metrics = measureText(wrapped, text.fontSize, text.fontFamily, text.lineHeight, text.letterSpacing);
+        const metrics = measureText(wrapped, text.fontSize, text.fontFamily, text.lineHeight, text.letterSpacing, text.fontWeight);
         mutateElement(text, {
           text: wrapped,
           width: container ? width : metrics.width,

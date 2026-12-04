@@ -7,7 +7,7 @@
  * the laser pointer (repainted freely, it is cheap).
  */
 
-import { CANVAS_BACKGROUND_BY_THEME, THEME_FILTER, isChalkboard } from "../constants";
+import { CANVAS_BACKGROUND_BY_THEME, THEME_FILTER, extraBoldStroke, isChalkboard } from "../constants";
 import { chalkElement } from "./chalk";
 import { getElementBounds, getElementCenter } from "../element/bounds";
 import { getElementShape, getFreedrawStroke } from "../element/shapes";
@@ -185,8 +185,14 @@ function renderText(ctx: CanvasRenderingContext2D, element: TextElement): void {
   (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${element.letterSpacing ?? 0}px`;
   const lines = element.text.split("\n");
   const lineHeight = element.fontSize * element.lineHeight;
-  ctx.font = getFontString(element.fontSize, element.fontFamily);
+  ctx.font = getFontString(element.fontSize, element.fontFamily, element.fontWeight);
   ctx.fillStyle = element.strokeColor;
+  const outline = extraBoldStroke(element.fontFamily, element.fontWeight) * element.fontSize;
+  if (outline) {
+    ctx.strokeStyle = element.strokeColor;
+    ctx.lineWidth = outline;
+    ctx.lineJoin = "round";
+  }
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = element.textAlign === "center" ? "center" : element.textAlign === "right" ? "right" : "left";
 
@@ -200,6 +206,7 @@ function renderText(ctx: CanvasRenderingContext2D, element: TextElement): void {
   // Approximate the ascender so lines sit inside the element box.
   const baselineOffset = element.fontSize * 0.86 + (lineHeight - element.fontSize) / 2;
   for (let i = 0; i < lines.length; i++) {
+    if (outline) ctx.strokeText(lines[i], anchorX, element.y + i * lineHeight + baselineOffset);
     ctx.fillText(lines[i], anchorX, element.y + i * lineHeight + baselineOffset);
   }
   (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "0px";

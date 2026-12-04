@@ -9,6 +9,7 @@ import {
   CANVAS_BACKGROUND_BY_THEME,
   isChalkboard,
 } from "../constants";
+import { extraBoldStroke } from "../constants";
 import { chalkElement } from "./chalk";
 import { getCommonVisualBounds, hasPoints, normalizePoints } from "../element/bounds";
 import { formatFileSize, middleTruncate } from "../element/filecard";
@@ -155,7 +156,7 @@ function elementToSvg(element: AxElement, files: BinaryFiles): string {
       const baseline = text.fontSize * 0.86 + (lineHeight - text.fontSize) / 2;
       lines.forEach((line, index) => {
         parts.push(
-          `<text x="${anchorX}" y="${text.y + index * lineHeight + baseline}" font-family='${FONT_STACKS[text.fontFamily].replace(/"/g, "&quot;")}' font-size="${text.fontSize}px" letter-spacing="${text.letterSpacing ?? 0}px" fill="${text.strokeColor}" text-anchor="${anchor}" style="white-space:pre">${escapeXml(line)}</text>`,
+          `<text x="${anchorX}" y="${text.y + index * lineHeight + baseline}" font-family='${FONT_STACKS[text.fontFamily].replace(/"/g, "&quot;")}' font-size="${text.fontSize}px" font-weight="${text.fontWeight ?? 400}"${extraBoldStroke(text.fontFamily, text.fontWeight) ? ` stroke="${text.strokeColor}" stroke-width="${extraBoldStroke(text.fontFamily, text.fontWeight) * text.fontSize}" stroke-linejoin="round"` : ""} letter-spacing="${text.letterSpacing ?? 0}px" fill="${text.strokeColor}" text-anchor="${anchor}" style="white-space:pre">${escapeXml(line)}</text>`,
         );
       });
       break;

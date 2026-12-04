@@ -13,8 +13,8 @@ function getMeasureContext(): CanvasRenderingContext2D {
   return measureContext;
 }
 
-export function getFontString(fontSize: number, fontFamily: FontFamily): string {
-  return `${fontSize}px ${FONT_STACKS[fontFamily]}`;
+export function getFontString(fontSize: number, fontFamily: FontFamily, fontWeight = 400): string {
+  return `${fontWeight} ${fontSize}px ${FONT_STACKS[fontFamily]}`;
 }
 
 export function measureLineWidth(line: string, font: string, letterSpacing = 0): number {
@@ -31,8 +31,8 @@ export interface TextMetrics {
   lines: string[];
 }
 
-export function measureText(text: string, fontSize: number, fontFamily: FontFamily, lineHeight = DEFAULT_LINE_HEIGHT, letterSpacing = 0): TextMetrics {
-  const font = getFontString(fontSize, fontFamily);
+export function measureText(text: string, fontSize: number, fontFamily: FontFamily, lineHeight = DEFAULT_LINE_HEIGHT, letterSpacing = 0, fontWeight = 400): TextMetrics {
+  const font = getFontString(fontSize, fontFamily, fontWeight);
   const lines = text.split("\n");
   let width = 0;
   for (const line of lines) width = Math.max(width, measureLineWidth(line, font, letterSpacing));
@@ -48,9 +48,9 @@ function isBreakableChar(char: string): boolean {
  * Greedy word wrap that also breaks inside CJK runs and inside words that are
  * longer than the available width.
  */
-export function wrapText(text: string, fontSize: number, fontFamily: FontFamily, maxWidth: number, letterSpacing = 0): string {
+export function wrapText(text: string, fontSize: number, fontFamily: FontFamily, maxWidth: number, letterSpacing = 0, fontWeight = 400): string {
   if (!Number.isFinite(maxWidth) || maxWidth <= 0) return text;
-  const font = getFontString(fontSize, fontFamily);
+  const font = getFontString(fontSize, fontFamily, fontWeight);
   const output: string[] = [];
 
   for (const paragraph of text.split("\n")) {

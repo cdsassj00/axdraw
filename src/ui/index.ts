@@ -12,12 +12,13 @@ import {
   EXTENDED_PALETTE,
   FONT_SIZES,
   FONT_STACKS,
+  FONT_WEIGHTS,
   ROUGHNESS,
   STROKE_COLORS,
 } from "../constants";
-import type { Arrowhead, AxElement, FontFamily, ItemStyle, ToolType } from "../types";
+import type { Arrowhead, AxElement, FontFamily, ItemStyle, TextElement, ToolType } from "../types";
 import { openConfirmDialog, openExportDialog, openHelpDialog, showToast } from "./dialogs";
-import { COFFEE_URL, CREDIT_LABEL, CREDIT_URL, isChalkboard } from "../constants";
+import { COFFEE_URL, CREDIT_LABEL, CREDIT_URL, extraBoldStroke, isChalkboard } from "../constants";
 import { openTemplateDialog } from "./templates";
 import { openAiDrawDialog } from "./aiDraw";
 import { toggleAiChat } from "./aiChat";
@@ -409,6 +410,10 @@ export function createUI(app: App): void {
     const fillable = has("rectangle", "diamond", "ellipse", "line", "arrow", "freedraw");
     const textual = has("text") || tool === "text";
     const linear = has("arrow");
+    // The font buttons show the selected text's own font, not the last one picked.
+    const pickedText = selected.find((element) => element.type === "text") as TextElement | undefined;
+    const shownFamily = pickedText?.fontFamily ?? style.fontFamily;
+    const shownWeight = pickedText ? pickedText.fontWeight ?? 400 : style.fontWeight ?? 400;
 
     panel.replaceChildren();
     if (phone.matches) {
@@ -546,11 +551,32 @@ export function createUI(app: App): void {
               ] as [FontFamily, string][]
             ).map(([value, name]) =>
               h("button", {
-                class: `font-option${style.fontFamily === value ? " is-active" : ""}`,
+                class: `font-option${shownFamily === value ? " is-active" : ""}`,
                 type: "button",
                 style: { fontFamily: FONT_STACKS[value] },
                 text: t(name),
                 onclick: () => app.setStyle({ fontFamily: value }),
+              }),
+            ),
+          ),
+        ]),
+        section("Font weight", [
+          h(
+            "div",
+            { class: "weight-options" },
+            FONT_WEIGHTS.map(({ value, name }) =>
+              h("button", {
+                class: `weight-option${shownWeight === value ? " is-active" : ""}`,
+                type: "button",
+                title: t(name),
+                "data-weight": String(value),
+                style: {
+                  fontFamily: FONT_STACKS[shownFamily],
+                  fontWeight: String(value),
+                  webkitTextStroke: `${extraBoldStroke(shownFamily, value)}em currentColor`,
+                },
+                text: t(name),
+                onclick: () => app.setStyle({ fontWeight: value }),
               }),
             ),
           ),

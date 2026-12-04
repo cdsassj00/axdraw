@@ -107,6 +107,8 @@ export interface TextElement extends BaseElement {
   originalText: string;
   fontSize: number;
   fontFamily: FontFamily;
+  /** 300-900; missing means 400. */
+  fontWeight?: number;
   textAlign: TextAlign;
   verticalAlign: VerticalAlign;
   containerId: string | null;
@@ -156,6 +158,7 @@ export interface ItemStyle {
   roundness: Roundness;
   fontSize: number;
   fontFamily: FontFamily;
+  fontWeight?: number;
   textAlign: TextAlign;
   lineHeight: number;
   letterSpacing: number;
