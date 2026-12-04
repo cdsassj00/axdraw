@@ -63,6 +63,27 @@ export const FONT_STACKS: Record<FontFamily, string> = {
   serif: '"Noto Serif KR", "Nanum Myeongjo", Batang, Georgia, serif',
 };
 
+/** Text weights on offer, lightest first. */
+export const FONT_WEIGHTS: { value: number; name: string }[] = [
+  { value: 300, name: "Light" },
+  { value: 400, name: "Regular" },
+  { value: 500, name: "Medium" },
+  { value: 700, name: "Bold" },
+  { value: 900, name: "Black" },
+];
+
+/** Families with only regular and bold cuts: the in-between and the heaviest are drawn. */
+const TWO_CUTS: Record<FontFamily, boolean> = { hand: true, normal: true, code: true, pretendard: false, noto: false, serif: false };
+
+/**
+ * Extra outline, in em, that thickens text where its family has no cut of the
+ * asked weight — so every step is visibly different in every font.
+ */
+export function extraBoldStroke(fontFamily: FontFamily, fontWeight = 400): number {
+  if (!TWO_CUTS[fontFamily]) return 0;
+  return fontWeight >= 900 ? 0.035 : fontWeight === 500 ? 0.004 : 0;
+}
+
 /** Families that must be loaded before text can be measured accurately. */
 export const BUNDLED_FONTS: { family: string; sample: string }[] = [
   { family: "Caveat", sample: "Aa" },
@@ -88,6 +109,7 @@ export const DEFAULT_STYLE: ItemStyle = {
   roundness: { type: "round" },
   fontSize: 20,
   fontFamily: "hand",
+  fontWeight: 400,
   textAlign: "left",
   startArrowhead: "none",
   endArrowhead: "arrow",

@@ -6,7 +6,7 @@
  * natively while the canvas keeps rendering everything else.
  */
 
-import { TEXT_CONTAINER_PADDING } from "../constants";
+import { TEXT_CONTAINER_PADDING, extraBoldStroke } from "../constants";
 import {
   getContainerTextWidth,
   getFontString,
@@ -107,8 +107,8 @@ export class TextEditor {
 
     const raw = textarea.value;
     const wrapWidth = this.container ? getContainerTextWidth(this.container) : Infinity;
-    const text = this.container ? wrapText(raw, element.fontSize, element.fontFamily, wrapWidth, element.letterSpacing) : raw;
-    const metrics = measureText(text, element.fontSize, element.fontFamily, element.lineHeight, element.letterSpacing);
+    const text = this.container ? wrapText(raw, element.fontSize, element.fontFamily, wrapWidth, element.letterSpacing, element.fontWeight) : raw;
+    const metrics = measureText(text, element.fontSize, element.fontFamily, element.lineHeight, element.letterSpacing, element.fontWeight);
 
     mutateElement(element, {
       text,
@@ -153,7 +153,9 @@ export class TextEditor {
 
     textarea.style.left = `${left}px`;
     textarea.style.top = `${top}px`;
-    textarea.style.font = getFontString(element.fontSize * viewport.zoom, element.fontFamily);
+    textarea.style.font = getFontString(element.fontSize * viewport.zoom, element.fontFamily, element.fontWeight);
+    const outline = extraBoldStroke(element.fontFamily, element.fontWeight) * element.fontSize * viewport.zoom;
+    textarea.style.setProperty("-webkit-text-stroke", outline ? `${outline}px currentColor` : "0");
     textarea.style.lineHeight = String(element.lineHeight);
     textarea.style.letterSpacing = `${(element.letterSpacing ?? 0) * viewport.zoom}px`;
     textarea.style.color = element.strokeColor;

@@ -113,7 +113,7 @@ export function newTextElement(
   },
 ): TextElement {
   const { style } = options;
-  const metrics = measureText(options.text, style.fontSize, style.fontFamily, style.lineHeight ?? DEFAULT_LINE_HEIGHT, style.letterSpacing ?? 0);
+  const metrics = measureText(options.text, style.fontSize, style.fontFamily, style.lineHeight ?? DEFAULT_LINE_HEIGHT, style.letterSpacing ?? 0, style.fontWeight);
   return {
     ...base("text", options),
     type: "text",
@@ -121,6 +121,7 @@ export function newTextElement(
     originalText: options.text,
     fontSize: style.fontSize,
     fontFamily: style.fontFamily,
+    fontWeight: style.fontWeight ?? 400,
     textAlign: style.textAlign,
     verticalAlign: options.verticalAlign ?? "top",
     containerId: options.containerId ?? null,
