@@ -11,7 +11,7 @@ import { button, h } from "./dom";
 import { iconEl } from "./icons";
 import { openBoardBySlug } from "./classBoard";
 
-function modal(title: string, body: HTMLElement[]): HTMLElement {
+function modal(title: string, body: (HTMLElement | null)[]): HTMLElement {
   const close = () => {
     backdrop.remove();
     window.removeEventListener("keydown", onKey, true);
@@ -38,7 +38,14 @@ function modal(title: string, body: HTMLElement[]): HTMLElement {
  * The code to show the class: large digits for the projector, a QR for
  * phones, and the short link to paste into a chat.
  */
-export function openJoinCodeDialog(options: { title: string; code: string; note: string; onMessage?: (text: string) => void }): void {
+export function openJoinCodeDialog(options: {
+  title: string;
+  code: string;
+  note: string;
+  /** The long link whose key never reaches the server, offered as the private way in. */
+  privateLink?: string;
+  onMessage?: (text: string) => void;
+}): void {
   const link = shortJoinLink(options.code);
   const copy = async () => {
     try {
@@ -48,15 +55,30 @@ export function openJoinCodeDialog(options: { title: string; code: string; note:
       prompt(t("Link"), link);
     }
   };
+  const privateLink = options.privateLink;
+  const copyPrivate = async () => {
+    if (!privateLink) return;
+    try {
+      await navigator.clipboard.writeText(privateLink);
+      options.onMessage?.(t("Link copied"));
+    } catch {
+      prompt(t("Link"), privateLink);
+    }
+  };
   modal(options.title, [
+    h("p", { class: "join-step", text: t("① On the classroom screen — type the code, or scan the QR") }),
     h("div", { class: "join-code", "aria-label": options.code, text: spacedCode(options.code) }),
     h("div", { class: "join-qr", html: qrSvg(link, 220) }),
+    h("p", { class: "join-step", text: t("② By chat or email — send this link") }),
     h("div", { class: "join-link-row" }, [
       h("input", { class: "share-url", readonly: true, value: link, onclick: (event: Event) => (event.target as HTMLInputElement).select() }),
       h("button", { class: "primary-btn", type: "button", text: t("Copy"), onclick: () => void copy() }),
     ]),
     h("p", { class: "join-how", text: t("Students: scan the QR, open the link, or go to axdraw.org → menu → Join with a code.") }),
     h("p", { class: "join-note", text: options.note }),
+    privateLink
+      ? h("button", { class: "join-private", type: "button", text: t("Copy the long private link instead"), onclick: () => void copyPrivate() })
+      : null,
   ]);
 }
 
