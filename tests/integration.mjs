@@ -205,6 +205,22 @@ try {
   await tPage.click(".share-live-start");
   await tPage.waitForFunction(() => window.__copied.some((text) => text.includes("#room=")));
   const roomUrl = await lastCopied(tPage);
+  // The one Invite button shows the code, the QR and the link together.
+  await tPage.waitForSelector(".join-code", { timeout: 15000 });
+  const invite = await tPage.evaluate(() => ({
+    code: document.querySelector(".join-code")?.getAttribute("aria-label") ?? "",
+    qr: Boolean(document.querySelector(".join-qr svg")),
+    link: document.querySelector(".join-link-row .share-url")?.value ?? "",
+    buttons: document.querySelectorAll(".share-option.is-recommended .primary-btn").length,
+  }));
+  check(
+    "one Invite button shows the join code, the QR and the short link together",
+    /^\d{6}$/.test(invite.code) && invite.qr && invite.link.endsWith(`/j/${invite.code}`) && invite.buttons === 1,
+    JSON.stringify(invite),
+  );
+  await tPage.click(".join-private");
+  check("the long private link can still be copied from there", (await lastCopied(tPage)).includes("#room="), await lastCopied(tPage));
+  await tPage.keyboard.press("Escape");
   await tPage.keyboard.press("Escape");
   const roomId = /#room=([A-Za-z0-9]+)/.exec(roomUrl)[1];
   check("the Share dialog starts a live room", Boolean(roomId), roomUrl);

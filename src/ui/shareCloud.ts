@@ -42,13 +42,15 @@ function modal(width: string, children: (Node | null)[]): { close: () => void } 
  */
 async function showRoomCode(app: App): Promise<void> {
   try {
-    if (!app.collab) await app.startCollab();
+    // Starts the room if need be; either way the long link lands on the clipboard.
+    await app.startCollab();
     const session = app.collab;
     if (!session) return;
     const code = await createJoinCode({ kind: "room", room: { id: session.id, key: session.keyText } });
     openJoinCodeDialog({
-      title: t("Join code for this canvas"),
+      title: t("Invite to this canvas"),
       code,
+      privateLink: session.url,
       note: t("With a code the server keeps this room's key, so the room is no longer end-to-end encrypted. For a private meeting, share the long live link instead."),
       onMessage: app.onMessage ?? undefined,
     });
@@ -71,60 +73,40 @@ export function openShareDialog(app: App): void {
         h("li", { text: t("One canvas, one link: it never changes, and the drawing is saved on the server.") }),
         h("li", { text: t("Opening the link again later picks up exactly where the class left off.") }),
       ]),
-      session
-        ? h("div", { class: "share-live" }, [
-            h("input", { class: "share-url", readonly: true, value: session.url, onclick: (e: Event) => (e.target as HTMLInputElement).select() }),
-            h("div", { class: "share-actions" }, [
-              h("button", {
-                class: "primary-btn",
-                type: "button",
-                text: t("Copy live link"),
-                onclick: () => void app.startCollab(),
-              }),
-              h("button", {
-                class: "primary-btn share-code",
-                type: "button",
-                text: t("🔑 Join code · QR"),
-                onclick: () => void showRoomCode(app),
-              }),
-              h("button", {
-                class: "secondary-btn share-gather",
-                type: "button",
-                text: t("Bring everyone to my view"),
-                title: t("Every participant's screen moves to what you are looking at, so nobody draws on top of someone else's work"),
-                onclick: () => app.gatherEveryone(),
-              }),
-              h("button", {
-                class: "secondary-btn",
-                type: "button",
-                text: t("Stop sharing live"),
-                onclick: () => {
-                  app.stopCollab();
-                  renderLive();
-                },
-              }),
-            ]),
-          ])
-        : h("div", { class: "share-actions" }, [
-            h("button", {
-              class: "primary-btn share-live-start",
+      h("div", { class: "share-actions" }, [
+        // One way in: the invite window holds the code, the QR and the link.
+        h("button", {
+          class: "primary-btn share-live-start share-code",
+          type: "button",
+          text: t("✉ Invite people"),
+          title: t("Shows the join code, the QR and the link on one screen"),
+          onclick: async () => {
+            await showRoomCode(app);
+            renderLive();
+          },
+        }),
+        session
+          ? h("button", {
+              class: "secondary-btn share-gather",
               type: "button",
-              text: t("Create live link and copy"),
-              onclick: async () => {
-                await app.startCollab();
+              text: t("Bring everyone to my view"),
+              title: t("Every participant's screen moves to what you are looking at, so nobody draws on top of someone else's work"),
+              onclick: () => app.gatherEveryone(),
+            })
+          : null,
+        session
+          ? h("button", {
+              class: "secondary-btn",
+              type: "button",
+              text: t("Stop sharing live"),
+              onclick: () => {
+                app.stopCollab();
                 renderLive();
               },
-            }),
-            h("button", {
-              class: "primary-btn share-code",
-              type: "button",
-              text: t("🔑 Join code · QR"),
-              onclick: async () => {
-                await showRoomCode(app);
-                renderLive();
-              },
-            }),
-          ]),
+            })
+          : null,
+      ]),
+      h("p", { class: "share-hint", text: t("Invite shows a six-digit code and a QR for the classroom screen, and a link to send by chat. All three open this same canvas.") }),
     );
   };
   renderLive();
@@ -152,7 +134,7 @@ export function openShareDialog(app: App): void {
     snapshot,
     h("p", {
       class: "rooms-note",
-      text: t("Both links are end-to-end encrypted: the key is in the link itself and never reaches the server."),
+      text: t("The drawing is encrypted in your browser. Inviting by code keeps the room's key on the server for 30 days; the snapshot link and the long private link never do."),
     }),
   ]);
 }
