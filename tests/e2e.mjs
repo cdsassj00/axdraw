@@ -2495,6 +2495,13 @@ try {
       return [...ctx.getImageData(2, 2, 1, 1).data].slice(0, 3);
     });
     check("an exported picture is the chalkboard too", exported[1] > exported[0] + 15 && Math.max(...exported) < 110, JSON.stringify(exported));
+    await tab.waitForTimeout(700);
+    await tab.reload({ waitUntil: "networkidle" });
+    await tab.waitForFunction(() => Boolean(window.axdraw));
+    const reopened = await tab.evaluate(() => ({ theme: window.axdraw.state.theme, board: document.documentElement.dataset.board ?? null, count: window.axdraw.elements.filter((e) => !e.isDeleted).length }));
+    check("opening the app again starts on the plain light canvas, drawing intact", reopened.theme === "light" && reopened.board === null && reopened.count === 2, JSON.stringify(reopened));
+    await tab.click(".chalk-btn");
+    await tab.click(".chalk-btn");
     await tab.click(".chalk-btn");
     const back = await look();
     check(

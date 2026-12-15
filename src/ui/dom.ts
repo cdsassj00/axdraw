@@ -22,7 +22,11 @@ export function h<K extends keyof HTMLElementTagNameMap>(
     else if (key === "html") element.innerHTML = String(value);
     else if (key === "text") element.textContent = String(value);
     else if (key === "style" && typeof value === "object") {
-      Object.assign(element.style, value as Partial<CSSStyleDeclaration>);
+      // Custom properties (--name) cannot be assigned as fields.
+      for (const [name, part] of Object.entries(value as Record<string, string>)) {
+        if (name.startsWith("--")) element.style.setProperty(name, part);
+        else (element.style as unknown as Record<string, string>)[name] = part;
+      }
     } else if (key.startsWith("on") && typeof value === "function") {
       element.addEventListener(key.slice(2).toLowerCase(), value as EventListener);
     } else if (key === "dataset" && typeof value === "object") {

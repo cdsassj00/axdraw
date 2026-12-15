@@ -131,7 +131,15 @@ export function createUI(app: App): void {
     cloudAlert,
     toolIsland,
   );
-  root.append(topLeft, toolbar, topRight, bottomLeft, bottomRight, panel, panelToggle, welcome);
+  // The way to this class's board, large and hard to miss, once the canvas has one.
+  const boardGo = h("button", {
+    class: "board-go",
+    type: "button",
+    hidden: true,
+    title: t("Class board — post-its, links and files for this canvas"),
+    onclick: () => void openBoardForCanvas(app),
+  }, [h("span", { class: "board-go-icon", text: "📋" }), h("span", { text: t("Go to this class's board") })]) as HTMLButtonElement;
+  root.append(topLeft, toolbar, topRight, bottomLeft, bottomRight, boardGo, panel, panelToggle, welcome);
 
   // Top-centre banner, always shown (no close button): identity + sponsorship.
   root.appendChild(
@@ -301,6 +309,9 @@ export function createUI(app: App): void {
         type: "button",
         title: t("Class board — post-its, links and files for this canvas"),
         "aria-label": t("Class board"),
+        // The bar is rebuilt on every change; starting the shine from the
+        // clock keeps it sweeping smoothly instead of restarting each time.
+        style: { "--glint-delay": `-${Math.round(performance.now() % 3200)}ms` },
         onclick: () => void openBoardForCanvas(app),
       }, [h("span", { text: "📋" }), h("span", { class: "board-label", text: ` ${t("Board")}` })]),
       h(
@@ -383,6 +394,8 @@ export function createUI(app: App): void {
     ]);
 
     bottomLeft.replaceChildren(zoomIsland, historyIsland);
+    boardGo.hidden = !app.classBoardSlug();
+    bottomRight.classList.toggle("is-raised", !boardGo.hidden);
     bottomRight.replaceChildren();
     if (app.state.statsEnabled) bottomRight.append(renderStats(app));
   }
