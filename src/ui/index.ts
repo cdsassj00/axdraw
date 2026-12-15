@@ -138,8 +138,35 @@ export function createUI(app: App): void {
     hidden: true,
     title: t("Class board — post-its, links and files for this canvas"),
     onclick: () => void openBoardForCanvas(app),
-  }, [h("span", { class: "board-go-icon", text: "📋" }), h("span", { text: t("Go to this class's board") })]) as HTMLButtonElement;
-  root.append(topLeft, toolbar, topRight, bottomLeft, bottomRight, boardGo, panel, panelToggle, welcome);
+    "aria-label": t("Go to this class's board"),
+  }, [h("span", { class: "board-go-icon", text: "📋" }), h("span", { text: t("Board") })]) as HTMLButtonElement;
+  boardGo.title = t("Go to this class's board");
+
+  // Full view: one switch that puts every menu away, leaving the drawing
+  // tools and this corner. It also takes the whole screen where the browser
+  // allows; leaving the full screen (Escape) brings the menus back.
+  const EXPAND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  const SHRINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+  const focusBtn = h("button", { class: "focus-btn", type: "button" }) as HTMLButtonElement;
+  const showFullView = (on: boolean): void => {
+    root.classList.toggle("is-full-view", on);
+    focusBtn.innerHTML = on ? SHRINK : EXPAND;
+    focusBtn.title = on ? t("Show the menus again") : t("Full view — hide the menus");
+    focusBtn.setAttribute("aria-label", focusBtn.title);
+    focusBtn.setAttribute("aria-pressed", String(on));
+  };
+  showFullView(false);
+  focusBtn.addEventListener("click", () => {
+    const on = !root.classList.contains("is-full-view");
+    showFullView(on);
+    if (on) void document.documentElement.requestFullscreen?.().catch(() => undefined);
+    else if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  });
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement && root.classList.contains("is-full-view")) showFullView(false);
+  });
+  const cornerActions = h("div", { class: "corner-actions" }, [focusBtn, boardGo]);
+  root.append(topLeft, toolbar, topRight, bottomLeft, bottomRight, cornerActions, panel, panelToggle, welcome);
 
   // Top-centre banner, always shown (no close button): identity + sponsorship.
   root.appendChild(

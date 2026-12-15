@@ -2315,6 +2315,42 @@ try {
     await context.close();
   }
 
+  /* ---------------- full view ---------------- */
+
+  // One switch puts every menu away and leaves the drawing tools; again brings them back.
+  {
+    const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+    const tab = await context.newPage();
+    tab.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+    await tab.goto(BASE, { waitUntil: "networkidle" });
+    await tab.waitForFunction(() => Boolean(window.axdraw));
+    await tab.evaluate(() => document.querySelector(".welcome")?.remove());
+    const shown = () => tab.evaluate(() => Object.fromEntries(
+      ["top-left", "top-right", "cdsa-banner", "bottom-left", "toolbar", "corner-actions"].map((name) => {
+        const box = document.querySelector("." + name).getBoundingClientRect();
+        return [name, box.width > 0 && box.height > 0];
+      }),
+    ));
+    await tab.click(".focus-btn");
+    const full = await shown();
+    check(
+      "full view hides every menu and keeps the drawing tools and the corner buttons",
+      !full["top-left"] && !full["top-right"] && !full["cdsa-banner"] && !full["bottom-left"] && full.toolbar && full["corner-actions"],
+      JSON.stringify(full),
+    );
+    await tab.keyboard.press("r");
+    await tab.mouse.move(400, 300);
+    await tab.mouse.down();
+    await tab.mouse.move(600, 420);
+    await tab.mouse.up();
+    const drawn = await tab.evaluate(() => window.axdraw.elements.filter((element) => !element.isDeleted).length);
+    check("drawing works in full view", drawn === 1, String(drawn));
+    await tab.click(".focus-btn");
+    const normal = await shown();
+    check("pressing the switch again brings the menus back", Object.values(normal).every(Boolean), JSON.stringify(normal));
+    await context.close();
+  }
+
   /* ---------------- font weights ---------------- */
 
   // Text can be made lighter or heavier, and each step really looks different.
