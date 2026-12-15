@@ -59,6 +59,8 @@ interface State {
 }
 
 let layer: HTMLElement | null = null;
+/** The dimmed sheet behind the board window; the canvas stays visible through it. */
+let backdropLayer: HTMLElement | null = null;
 let state: State | null = null;
 let refreshTimer: number | null = null;
 let currentApp: App | null = null;
@@ -132,11 +134,23 @@ export async function openBoardBySlug(app: App, slug: string): Promise<void> {
 export function closeBoard(): void {
   if (refreshTimer !== null) window.clearInterval(refreshTimer);
   refreshTimer = null;
-  layer?.remove();
+  window.removeEventListener("keydown", closeOnEscape, true);
+  backdropLayer?.remove();
+  backdropLayer = null;
   layer = null;
   attachDropped = null;
   state = null;
   if (location.hash.startsWith("#board=")) history.replaceState(null, "", `${location.pathname}${location.search}`);
+}
+
+/** Escape closes the board, unless a window on top of it is open or someone is typing. */
+function closeOnEscape(event: KeyboardEvent): void {
+  if (event.key !== "Escape" || !layer) return;
+  if (document.querySelector(".modal-backdrop")) return;
+  const active = document.activeElement as HTMLElement | null;
+  if (active?.matches("input, textarea, select")) return;
+  event.stopPropagation();
+  closeBoard();
 }
 
 export function isBoardOpen(): boolean {
@@ -166,7 +180,15 @@ async function showBoard(app: App, slug: string, pairCanvas = false): Promise<vo
   if (!layer) {
     const board = h("div", { class: "class-board", role: "dialog", "aria-label": t("Class board") });
     layer = board;
-    document.body.appendChild(board);
+    // A window over the canvas, not a page of its own: the canvas stays in
+    // sight behind it, and a click outside (or Escape) goes back to drawing.
+    const backdrop = h("div", { class: "cb-backdrop" }, [board]);
+    backdrop.addEventListener("pointerdown", (event) => {
+      if (event.target === backdrop) closeBoard();
+    });
+    backdropLayer = backdrop;
+    document.body.appendChild(backdrop);
+    window.addEventListener("keydown", closeOnEscape, true);
     // Drop a file anywhere on the board to start a post-it with it attached.
     // Only real files count: dragging a card out carries no "Files".
     const carriesFiles = (event: DragEvent) => Boolean(event.dataTransfer?.types.includes("Files"));
@@ -226,6 +248,7 @@ function render(app: App): void {
   const s = state;
   const header = h("div", { class: "cb-header" }, [
     h("div", { class: "cb-row" }, [
+      h("button", { class: "cb-btn cb-close", type: "button", text: "✕", title: t("Close"), "aria-label": t("Close"), onclick: closeBoard }),
       h("button", { class: "cb-btn", type: "button", text: t("← Canvas"), title: t("Back to the paired canvas"), onclick: closeBoard }),
       h("h1", {
         class: `cb-title${s.isOwner ? " is-editable" : ""}`,
