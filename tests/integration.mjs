@@ -1294,6 +1294,26 @@ try {
     await tb.waitForSelector(".class-board .cb-title");
     await tb.click(".cb-btn >> text=/← 캔버스|← Canvas/");
     check("'← Canvas' goes back to the paired canvas", !(await tb.locator(".class-board").count()) && (await tb.evaluate(() => window.axdraw.classBoardSlug())) === slug);
+    // Back on the canvas, the way to the board is large and hard to miss.
+    const go = await tb.evaluate(() => {
+      const big = document.querySelector(".board-go");
+      const box = big.getBoundingClientRect();
+      const top = document.querySelector(".board-btn");
+      return {
+        shown: !big.hidden && box.height >= 44, text: big.textContent,
+        corner: innerWidth - box.right < 40 && innerHeight - box.bottom < 100,
+        shine: getComputedStyle(big, "::after").animationName, topShine: top.classList.contains("is-paired") ? getComputedStyle(top, "::after").animationName : "",
+      };
+    });
+    check(
+      "a canvas with a board shows a large button to it at the bottom right, and both board buttons shine",
+      go.shown && go.corner && go.shine === "board-glint" && go.topShine === "board-glint",
+      JSON.stringify(go),
+    );
+    await tb.click(".board-go");
+    await tb.waitForSelector(".class-board .cb-title");
+    check("the large button opens the class board", true);
+    await tb.keyboard.press("Escape");
     await teacherB.context.close();
     await studentB.context.close();
   }
