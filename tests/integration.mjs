@@ -1274,6 +1274,24 @@ try {
       return JSON.parse(JSON.stringify(app.listBoards().find((b) => b.id === app.currentBoardId())));
     });
     check("the canvas remembers its board", paired.classBoard === slug, JSON.stringify(paired));
+    // The board is a window over the canvas, not a page of its own.
+    const windowed = await tb.evaluate(() => {
+      const board = document.querySelector(".class-board").getBoundingClientRect();
+      return { left: board.left, top: board.top, right: innerWidth - board.right, bottom: innerHeight - board.bottom, canvas: Boolean(document.querySelector(".ax-canvas--static")) };
+    });
+    check(
+      "the board opens as a window with the canvas still visible around it",
+      windowed.left >= 20 && windowed.top >= 20 && windowed.right >= 20 && windowed.bottom >= 20 && windowed.canvas,
+      JSON.stringify(windowed),
+    );
+    await tb.keyboard.press("Escape");
+    check("Escape closes the board window", !(await tb.locator(".class-board").count()));
+    await tb.click(".board-btn");
+    await tb.waitForSelector(".class-board .cb-title");
+    await tb.mouse.click(8, 400);
+    check("a click outside the board window closes it", !(await tb.locator(".class-board").count()));
+    await tb.click(".board-btn");
+    await tb.waitForSelector(".class-board .cb-title");
     await tb.click(".cb-btn >> text=/← 캔버스|← Canvas/");
     check("'← Canvas' goes back to the paired canvas", !(await tb.locator(".class-board").count()) && (await tb.evaluate(() => window.axdraw.classBoardSlug())) === slug);
     await teacherB.context.close();

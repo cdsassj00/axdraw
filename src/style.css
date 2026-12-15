@@ -1776,10 +1776,22 @@ input[type="range"] {
 .board-btn:hover { background: var(--button-hover); }
 .board-btn.is-paired { border-color: var(--accent); color: var(--accent); }
 
-.class-board {
+.cb-backdrop {
   position: fixed;
   inset: 0;
   z-index: 38;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(20, 20, 24, 0.38);
+}
+.class-board {
+  position: relative;
+  width: min(1320px, 100%);
+  height: 100%;
+  border-radius: 18px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
   overflow: auto;
   padding: 18px 16px 48px;
   background-color: #f6f5f1;
@@ -1795,6 +1807,8 @@ input[type="range"] {
 .cb-header, .cb-body, .cb-composer-wrap { max-width: 1240px; margin: 0 auto; }
 .cb-header { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 .cb-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cb-close { position: absolute; top: 12px; right: 12px; z-index: 2; }
+.cb-header > .cb-row:first-child { padding-right: 44px; }
 .cb-row.is-spread { justify-content: space-between; }
 .cb-title { margin: 0 6px; font-size: 20px; font-weight: 700; }
 .cb-title.is-editable { cursor: text; }
@@ -1941,7 +1955,8 @@ input[type="range"] {
 @media (max-width: 640px) {
   .board-btn { padding: 0 10px; }
   .board-label { display: none; }
-  .class-board { padding: 12px 12px 40px; }
+  .cb-backdrop { padding: 0; }
+  .class-board { padding: 12px 12px 40px; border-radius: 0; }
   .cb-column { flex-basis: 85vw; }
 }
 /* The narrowest phones keep the top bar for drawing; the board is in the menu. */
