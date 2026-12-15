@@ -1281,7 +1281,7 @@ try {
     });
     check(
       "the board opens as a window with the canvas still visible around it",
-      windowed.left >= 20 && windowed.top >= 20 && windowed.right >= 20 && windowed.bottom >= 20 && windowed.canvas,
+      windowed.left >= 100 && windowed.top >= 50 && windowed.right >= 100 && windowed.bottom >= 50 && windowed.canvas,
       JSON.stringify(windowed),
     );
     await tb.keyboard.press("Escape");

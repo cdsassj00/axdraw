@@ -379,6 +379,9 @@ export class App implements CloudHost {
     );
     this.files = loaded.files;
     Object.assign(this.state, loaded.state);
+    // A chalkboard is something switched on for a while, not where the app
+    // starts: opening the app always comes back to the plain canvas.
+    if (isChalkboard(this.state.theme)) this.state.theme = "light";
     if (loaded.state.currentStyle) {
       this.state.currentStyle = { ...DEFAULT_STYLE, ...loaded.state.currentStyle };
     }
