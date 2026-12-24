@@ -6,6 +6,7 @@ const suites = {
   protocol: ["test/protocol.mjs"],
   rooms: ["test/rooms.mjs"],
   inspector: ["test/inspector.mjs"],
+  review: ["test/review.mjs"],
   "browser: shared drawings": ["test/browser-share.mjs"],
   "browser: live room": ["test/browser-live.mjs"],
 };
