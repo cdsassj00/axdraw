@@ -1,0 +1,59 @@
+# AXDraw's remote MCP server. Separate from the site's Worker (../wrangler.toml):
+# deploying, throttling or deleting this one never touches axdraw.org.
+#
+#   npm run deploy:check                     build only, uploads nothing
+#   npx wrangler deploy                      real deployment, after approval
+name = "axdraw-mcp"
+main = "src/worker.ts"
+compatibility_date = "2026-08-01"
+workers_dev = true
+preview_urls = false
+
+# Uncomment at launch, once the name is decided. Cloudflare then creates the
+# DNS record and certificate.
+# [[routes]]
+# pattern = "mcp.axdraw.org"
+# custom_domain = true
+
+# The site's own public API, reached inside Cloudflare instead of over the
+# internet. The only thing this Worker can talk to.
+[[services]]
+binding = "AXDRAW"
+service = "axdraw"
+
+[vars]
+SITE_ORIGIN = "https://axdraw.org"
+# Shown on /privacy, /terms and /support. Must be set before launch.
+SUPPORT_EMAIL = ""
+# "final" removes the draft banner from those pages, after they are approved.
+LEGAL_STATUS = "draft"
+
+# OPENAI_APPS_CHALLENGE is set only when OpenAI has issued a token:
+#   npx wrangler secret put OPENAI_APPS_CHALLENGE
+
+# Counted per Cloudflare location, per minute. The numbers are repeated in
+# src/worker.ts for when a binding is missing.
+[[ratelimits]]
+name = "CALLS"
+namespace_id = "7301"
+[ratelimits.simple]
+limit = 120
+period = 60
+
+[[ratelimits]]
+name = "WRITES"
+namespace_id = "7302"
+[ratelimits.simple]
+limit = 30
+period = 60
+
+[[ratelimits]]
+name = "SHARED"
+namespace_id = "7303"
+[ratelimits.simple]
+limit = 3000
+period = 60
+
+# Request logs would hold addresses and timings of people's calls. Off.
+[observability]
+enabled = false

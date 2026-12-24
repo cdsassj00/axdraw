@@ -13,6 +13,14 @@ function getMeasureContext(): CanvasRenderingContext2D {
   return measureContext;
 }
 
+/**
+ * Supplies the measuring context where there is no DOM: the MCP server reuses
+ * this module on a Worker (see mcp/src/core/measure.ts). The app never calls it.
+ */
+export function setMeasureContext(context: Pick<CanvasRenderingContext2D, "font" | "measureText">): void {
+  measureContext = context as CanvasRenderingContext2D;
+}
+
 export function getFontString(fontSize: number, fontFamily: FontFamily, fontWeight = 400): string {
   return `${fontWeight} ${fontSize}px ${FONT_STACKS[fontFamily]}`;
 }
