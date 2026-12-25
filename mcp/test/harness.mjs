@@ -47,6 +47,7 @@ const store = async (env, { op, key, keys = [key], value, meta, sql }) => {
 };
 export default { async fetch(request, env) {
   const url = new URL(request.url);
+  if (url.pathname === "/__whose") return new Response(${JSON.stringify(work)});
   if (url.pathname === "/__store") return store(env, await request.json());
   if (!MCP.includes(url.pathname)) return env.SITE.fetch(request);
   if (url.pathname === "/mcp-home") url.pathname = "/";
@@ -92,6 +93,12 @@ export default { async fetch(request, env) {
     rmSync(work, { recursive: true, force: true });
   };
   for (let i = 0; ; i++) {
+    // Two suites on one port would silently test each other's site.
+    const whose = await fetch(`${origin}/__whose`).then((r) => r.text(), () => work);
+    if (whose.startsWith(tmpdir()) && whose !== work) {
+      await stop();
+      throw new Error(`port ${port} already belongs to another test`);
+    }
     try {
       const [home, api] = await Promise.all([fetch(`${origin}/privacy`), fetch(`${origin}/api/scenes/nothing`)]);
       if (home.ok && api.status === 404) break;

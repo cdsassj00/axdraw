@@ -6,7 +6,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { check, encrypt, section, startSite, summary } from "./harness.mjs";
 
 const OPERATOR = "test-operator-token-not-a-real-secret-0001";
-const site = await startSite({ port: 8817, siteVars: { OPERATOR_TOKEN: OPERATOR } });
+const site = await startSite({ port: 8819, siteVars: { OPERATOR_TOKEN: OPERATOR } });
 const api = (path, init = {}) => fetch(`${site.origin}${path}`, init);
 const status = async (path, init) => (await api(path, init)).status;
 const body = async (response) => ({ status: response.status, ...(await response.json().catch(() => ({}))) });
