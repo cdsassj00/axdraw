@@ -13,10 +13,6 @@ import { OPENAI_EGRESS } from "./egress";
 /** https://platform.claude.com/docs/en/api/ip-addresses */
 const ANTHROPIC_EGRESS = "160.79.104.0/21 153.61.208.0/20";
 
-export interface RateLimit {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
-
 function ipv4(value: string): number | null {
   const parts = value.split(".");
   if (parts.length !== 4) return null;
@@ -81,24 +77,73 @@ export async function identify(address: string, subject: unknown): Promise<Calle
   return { key: `a:${addressKey(address)}`, shared: null };
 }
 
-/** Per-instance counting, for local runs and as a net if a binding is missing. */
-export class MemoryLimit implements RateLimit {
-  private readonly max: number;
-  private window = 0;
-  private counts = new Map<string, number>();
+/** How much one caller may do in a minute. Writes count as calls too. */
+export interface Allowance {
+  calls: number;
+  writes: number;
+}
 
-  constructor(max: number) {
-    this.max = max;
-  }
+const MINUTE = 60_000;
 
-  async limit({ key }: { key: string }): Promise<{ success: boolean }> {
-    const window = Math.floor(Date.now() / 60_000);
-    if (window !== this.window || this.counts.size > 10_000) {
-      this.window = window;
-      this.counts.clear();
+/** One caller's current minute, which starts with their first call. */
+export class Tally {
+  private start = 0;
+  private calls = 0;
+  private writes = 0;
+
+  /** Counts the call and returns true, or returns false if it is one too many. */
+  take(writing: boolean, most: Allowance, now = Date.now()): boolean {
+    if (now - this.start >= MINUTE) {
+      this.start = now;
+      this.calls = 0;
+      this.writes = 0;
     }
-    const count = (this.counts.get(key) ?? 0) + 1;
-    this.counts.set(key, count);
-    return { success: count <= this.max };
+    if (this.calls >= most.calls || (writing && this.writes >= most.writes)) return false;
+    this.calls++;
+    if (writing) this.writes++;
+    return true;
   }
+}
+
+/**
+ * The one place a caller is counted, wherever in the world their calls land.
+ * A Durable Object rather than Cloudflare's rate limiting binding, which each
+ * machine counts for itself: set to 30 a minute it let 106 of 125 through
+ * when measured, and set to 3,000 it never stopped 7,200.
+ *
+ * The count lives in memory only; nothing is ever written to storage.
+ */
+export class Limiter {
+  private readonly tally = new Tally();
+
+  async fetch(request: Request): Promise<Response> {
+    const { writing, most } = (await request.json()) as { writing: boolean; most: Allowance };
+    return new Response(null, { status: this.tally.take(writing, most) ? 204 : 429 });
+  }
+}
+
+/** The part of a Durable Object namespace used here. */
+export interface LimiterNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(url: string, init: RequestInit): Promise<Response> };
+}
+
+/** Counts of this instance alone: a net for when the real counter is out of reach. */
+const spare = new Map<string, Tally>();
+
+export async function allow(limiter: LimiterNamespace | undefined, key: string, writing: boolean, most: Allowance): Promise<boolean> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)));
+  const name = [...digest.slice(0, 16)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  if (limiter) {
+    try {
+      const { status } = await limiter.get(limiter.idFromName(name)).fetch("https://limiter/", { method: "POST", body: JSON.stringify({ writing, most }) });
+      if (status === 204 || status === 429) return status === 204;
+    } catch {
+      // Overloaded or restarting.
+    }
+  }
+  if (spare.size > 10_000) spare.clear();
+  let tally = spare.get(name);
+  if (!tally) spare.set(name, (tally = new Tally()));
+  return tally.take(writing, most);
 }

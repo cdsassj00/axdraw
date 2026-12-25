@@ -14,7 +14,7 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import type { Backend, Relay } from "./core/backend";
 import { DEFAULT_ORIGIN } from "./core/links";
 import { LIMITS } from "./core/limits";
-import { identify, MemoryLimit, type RateLimit } from "./limiter";
+import { allow, identify, type Allowance, type LimiterNamespace } from "./limiter";
 import { page } from "./pages";
 import { createServer } from "./server";
 
@@ -37,19 +37,20 @@ export interface Env {
   SUPPORT_EMAIL?: string;
   /** "final" once the policy pages have been approved for publication. */
   LEGAL_STATUS?: string;
-  CALLS?: RateLimit;
-  WRITES?: RateLimit;
-  SHARED?: RateLimit;
+  LIMITER?: LimiterNamespace;
 }
 
 const CLIENT_ORIGINS = ["https://chatgpt.com", "https://chat.openai.com", "https://claude.ai", "https://claude.com"];
 const WRITING = new Set(["axdraw_create_drawing", "axdraw_copy_drawing", "axdraw_draw_live", "axdraw_update_live", "axdraw_delete_live"]);
 
-/** Also what wrangler.toml configures for the bindings. */
-const CALLS_PER_MINUTE = 120;
-const WRITES_PER_MINUTE = 30;
-const SHARED_PER_MINUTE = 3_000;
-const spare = { calls: new MemoryLimit(CALLS_PER_MINUTE), writes: new MemoryLimit(WRITES_PER_MINUTE), shared: new MemoryLimit(SHARED_PER_MINUTE) };
+/** Per minute, for one caller. */
+const PERSONAL: Allowance = { calls: 120, writes: 30 };
+/**
+ * Per minute, for everyone who comes through one company's shared addresses.
+ * Where callers cannot be told apart this is the only limit, so it is what
+ * keeps one of them from filling the storage, which never expires.
+ */
+const SHARED: Allowance = { calls: 3_000, writes: 600 };
 
 function backendFor(env: Env): Backend {
   const siteOrigin = env.SITE_ORIGIN || DEFAULT_ORIGIN;
@@ -122,15 +123,11 @@ interface Rpc {
 }
 
 async function overLimit(request: Request, env: Env, message: Rpc): Promise<boolean> {
-  const calling = message.method === "tools/call";
+  const writing = message.method === "tools/call" && WRITING.has(String(message.params?.name));
   const caller = await identify(request.headers.get("cf-connecting-ip") ?? "local", message.params?._meta?.["openai/subject"]);
-  const checks: Promise<{ success: boolean }>[] = [];
-  if (caller.shared) checks.push((env.SHARED ?? spare.shared).limit({ key: caller.shared }));
-  if (caller.key) {
-    checks.push((env.CALLS ?? spare.calls).limit({ key: caller.key }));
-    if (calling && WRITING.has(String(message.params?.name))) checks.push((env.WRITES ?? spare.writes).limit({ key: caller.key }));
-  }
-  return (await Promise.all(checks)).some(({ success }) => !success);
+  // Their own first, so that one person's refused calls don't use up what is shared.
+  if (caller.key && !(await allow(env.LIMITER, caller.key, writing, PERSONAL))) return true;
+  return caller.shared !== null && !(await allow(env.LIMITER, `shared:${caller.shared}`, writing, SHARED));
 }
 
 async function serveMcp(request: Request, env: Env): Promise<Response> {
@@ -178,6 +175,8 @@ async function serveMcp(request: Request, env: Env): Promise<Response> {
   const forwarded = new Request(request.url, { method: "POST", headers: request.headers, body: text });
   return withCors(request, await handler.fetch(forwarded, { parsedBody: body }));
 }
+
+export { Limiter } from "./limiter";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {

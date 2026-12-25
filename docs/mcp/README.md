@@ -10,7 +10,7 @@ ChatGPT, Codex, Claude 같은 AI가 AXDraw에 그림을 그리게 해 주는 서
 | [deploy.md](deploy.md) | 배포 순서, 심사 제출 준비, 되돌리는 방법 |
 | [design.md](design.md) | 왜 이렇게 만들었는지 |
 
-> **아직 배포하지 않았습니다.** 아래의 `mcp.axdraw.org`는 제안하는 주소이며, 승인 후에 만들어집니다.
+> **시험 배포 단계입니다.** 임시 주소에서만 동작을 확인했습니다. 아래의 `mcp.axdraw.org`는 제안하는 주소이며, 승인 후에 만들어집니다.
 
 ## 구조
 
@@ -74,9 +74,9 @@ Claude Code 등 로컬 클라이언트 ──stdio──▶ node mcp/index.js �
 | 글자(요소 하나 / 라벨 / 한 번에) | 2,000 / 500 / 40,000자 |
 | 선의 점(하나 / 한 번에) | 500 / 5,000 |
 | 다룰 수 있는 기존 그림 | 8 MB, 요소 5,000개 |
-| 호출 / 그중 쓰기 | 사용자당 분당 120 / 30회 |
+| 호출 / 그중 쓰기 | 사용자당 분당 120 / 30회, 같은 AI 회사 전체로 분당 3,000 / 600회 |
 
-값은 [`limits.ts`](../../mcp/src/core/limits.ts)와 [`wrangler.toml`](../../mcp/wrangler.toml)에 있습니다.
+값은 [`limits.ts`](../../mcp/src/core/limits.ts)와 [`worker.ts`](../../mcp/src/worker.ts)에 있습니다.
 
 **오류.** 도구 오류는 `코드: 설명` 형식이며, AI가 다음에 할 일을 알 수 있게 씁니다.
 

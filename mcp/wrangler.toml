@@ -31,28 +31,14 @@ LEGAL_STATUS = "draft"
 # OPENAI_APPS_CHALLENGE is set only when OpenAI has issued a token:
 #   npx wrangler secret put OPENAI_APPS_CHALLENGE
 
-# Counted per Cloudflare location, per minute. The numbers are repeated in
-# src/worker.ts for when a binding is missing.
-[[ratelimits]]
-name = "CALLS"
-namespace_id = "7301"
-[ratelimits.simple]
-limit = 120
-period = 60
+# Counts calls per minute, in memory. The limits are in src/worker.ts.
+[[durable_objects.bindings]]
+name = "LIMITER"
+class_name = "Limiter"
 
-[[ratelimits]]
-name = "WRITES"
-namespace_id = "7302"
-[ratelimits.simple]
-limit = 30
-period = 60
-
-[[ratelimits]]
-name = "SHARED"
-namespace_id = "7303"
-[ratelimits.simple]
-limit = 3000
-period = 60
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Limiter"]
 
 # Request logs would hold addresses and timings of people's calls. Off.
 [observability]

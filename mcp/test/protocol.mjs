@@ -67,13 +67,16 @@ try {
   {
     const flood = await Promise.all(Array.from({ length: 45 }, () => call("axdraw_create_drawing", {}, { ip: "198.51.100.200" })));
     const refused = flood.filter((out) => out.status === 429);
-    check("drawing more than 30 times a minute is refused with 429", refused.length >= 10 && refused.length <= 20, refused.length);
+    check("exactly 30 drawings a minute get through, the rest are refused with 429", refused.length === 15, refused.length);
     check("with Retry-After and a readable error", refused[0]?.headers.get("retry-after") === "60" && refused[0]?.error.message.startsWith("RATE_LIMITED"));
     check("someone else is not affected", (await call("axdraw_create_drawing", {}, { ip: "198.51.100.201" })).status === 200);
     const shared = await Promise.all(Array.from({ length: 40 }, (_, i) => call("axdraw_create_drawing", {}, { ip: "104.210.139.193", subject: `user-${i}` })));
     check("different ChatGPT users share an address without blocking each other", shared.every((out) => out.status === 200));
     const one = await Promise.all(Array.from({ length: 45 }, () => call("axdraw_create_drawing", {}, { ip: "104.210.139.193", subject: "greedy" })));
-    check("but one ChatGPT user cannot flood", one.some((out) => out.status === 429));
+    check("but one ChatGPT user cannot flood", one.filter((out) => out.status === 429).length === 15, one.length);
+    const crowd = [];
+    for (let i = 0; i < 13; i++) crowd.push(...(await Promise.all(Array.from({ length: 50 }, () => call("axdraw_create_drawing", {}, { ip: "160.79.104.9" })))));
+    check("callers nobody can tell apart draw at most 600 times a minute together", crowd.filter((out) => out.status === 429).length === 50, crowd.filter((out) => out.status === 429).length);
   }
 
   section("stdio, as registered today");

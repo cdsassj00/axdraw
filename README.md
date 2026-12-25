@@ -272,7 +272,7 @@ claude mcp add axdraw -- node /path/to/axdraw/mcp/index.js
 - **`axdraw_copy_drawing`** — 원본은 두고, 바꾼 사본을 새 링크로 만듭니다.
 - **`axdraw_update_live`**, **`axdraw_delete_live`** — 라이브 방에서 지정한 객체만 고치거나 지웁니다. 되돌리는 방법을 함께 돌려줍니다.
 
-셀프 호스팅이라면 `AXDRAW_ORIGIN=https://내주소` 환경 변수로 대상 서버를 바꿀 수 있습니다. 원격 접속(HTTPS)용 Worker도 `mcp/`에 있으며 아직 배포 전입니다. 사용법, 보안, 배포는 [docs/mcp](docs/mcp/README.md)를 참고하세요.
+셀프 호스팅이라면 `AXDRAW_ORIGIN=https://내주소` 환경 변수로 대상 서버를 바꿀 수 있습니다. 원격 접속(HTTPS)용 Worker도 `mcp/`에 있으며 시험 중입니다. 사용법, 보안, 배포는 [docs/mcp](docs/mcp/README.md)를 참고하세요.
 
 ### 사이트 안에서 AI로 그리기 (✨ AI 버튼)
 

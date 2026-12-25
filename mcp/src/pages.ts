@@ -50,7 +50,7 @@ const PRIVACY: Page = {
 <tr><th>정보</th><th>쓰는 곳</th><th>보관</th></tr>
 <tr><td>그림 내용(글자, 도형, 위치, 색)</td><td>요청한 그림을 만들고, 읽고, 고치기 위해</td><td>AI 연결 서비스는 요청을 처리하는 동안만 메모리에 두고 저장하지 않습니다. 결과 그림은 암호화되어 AXDraw에 저장됩니다(3항).</td></tr>
 <tr><td>그림 링크와 그 안의 암호 키</td><td>링크로 지정한 그림을 열기 위해</td><td>요청을 처리하는 동안만. 기록(로그)이나 분석 도구에 남기지 않습니다.</td></tr>
-<tr><td>접속 IP 주소, ChatGPT가 보내는 익명 사용자 식별값</td><td>과도한 요청을 막기 위해 1분 단위로 횟수를 셈</td><td>횟수를 세는 1분 남짓. 식별값은 되돌릴 수 없는 값으로 바꿔서 씁니다.</td></tr>
+<tr><td>접속 IP 주소, ChatGPT가 보내는 익명 사용자 식별값</td><td>과도한 요청을 막기 위해 1분 단위로 횟수를 셈</td><td>횟수를 세는 몇 분 동안 메모리에만. 둘 다 해시값으로 바꿔서 쓰고 저장하지 않습니다.</td></tr>
 <tr><td>오류 종류와 도구 이름</td><td>고장 확인</td><td>내용, 링크, 키, IP 주소는 포함하지 않습니다. 저장하지 않고 운영자가 실시간으로만 볼 수 있습니다.</td></tr>
 </table>
 <p>이름, 이메일, 비밀번호, 결제 정보, 위치 정보, 대화 전체 내용은 요구하지도 수집하지도 않습니다. 그림에 넣은 글자는 그대로 저장되므로 비밀번호, 주민등록번호, 건강 정보, 결제 정보처럼 민감한 내용은 넣지 마세요.</p>
@@ -85,7 +85,7 @@ const PRIVACY: Page = {
 <tr><th>Data</th><th>Purpose</th><th>Kept</th></tr>
 <tr><td>Drawing content (text, shapes, positions, colours)</td><td>To create, read and change the drawing you ask for</td><td>In memory for the length of the request, not stored by this service. The resulting drawing is stored encrypted by AXDraw (section 3).</td></tr>
 <tr><td>Drawing links and the encryption key in them</td><td>To open the drawing you point to</td><td>For the length of the request. Never written to logs or analytics.</td></tr>
-<tr><td>IP address and the anonymous user ID ChatGPT sends</td><td>Counting requests per minute to prevent abuse</td><td>About a minute. The ID is hashed first.</td></tr>
+<tr><td>IP address and the anonymous user ID ChatGPT sends</td><td>Counting requests per minute to prevent abuse</td><td>A few minutes, in memory only. Both are hashed first and never stored.</td></tr>
 <tr><td>Kind of error and tool name</td><td>Finding faults</td><td>Contains no content, link, key or IP address. Not stored; visible to the operator only live.</td></tr>
 </table>
 <p>We neither ask for nor collect names, e-mail addresses, passwords, payment details, location or your whole conversation. Text you put in a drawing is stored as is, so leave out sensitive information such as passwords, government IDs, health or payment data.</p>
