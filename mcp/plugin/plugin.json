@@ -1,0 +1,95 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "axdraw",
+  "version": "2.0.1",
+  "description": "Draw editable diagrams on the AXDraw whiteboard: flowcharts, mind maps, system architecture and process maps, as a new drawing or on a live shared canvas.",
+  "author": { "name": "CDSA", "url": "https://axdraw.org" },
+  "homepage": "https://mcp.axdraw.org",
+  "keywords": ["whiteboard", "diagram", "flowchart", "mind map", "architecture", "collaboration", "korean"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "AXDraw",
+        "shortDescription": "Editable whiteboard diagrams",
+        "longDescription": "Ask for a diagram and get a drawing you can keep editing: real shapes, text and connectors on the AXDraw whiteboard, not a picture.\n\n- Draw flowcharts, mind maps, system architecture and process maps, laid out for you, in Korean or English.\n- Add to a live canvas you share with others while everyone watches.\n- Read a drawing you have the link to, and turn it into another kind of diagram.\n- Change or delete the objects you name on a live canvas, and undo it.\n\nNo account is needed. You work with links: AXDraw returns a link for each new drawing, and opens only AXDraw links you provide. Drawings are stored encrypted; the key is part of the link, so anyone with the link can open the drawing. It does not open account libraries, make photos or export image files.",
+        "developerName": "CDSA",
+        "category": "Productivity",
+        "capabilities": ["Create diagrams", "Draw on live canvases", "Read and convert drawings", "Edit and undo"],
+        "websiteURL": "https://mcp.axdraw.org",
+        "supportURL": "https://mcp.axdraw.org/support",
+        "privacyPolicyURL": "https://mcp.axdraw.org/privacy",
+        "termsOfServiceURL": "https://mcp.axdraw.org/terms",
+        "defaultPrompt": [
+          "Draw the architecture of an AI agent with planning, tools and memory.",
+          "Make a mind map for planning a team offsite.",
+          "Draw a refund process as a flowchart with decisions."
+        ],
+        "brandColor": "#8A7128",
+        "brandColorDark": "#E8C95A",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Create a system architecture diagram that lays itself out",
+              "prompt": "Draw the architecture of an AI agent: a web app and a chat bot send requests to an agent core with input check, planner, executor and verifier. The executor uses web search, code execution and an internal system. The planner uses a vector database.",
+              "tools_triggered": "axdraw_create_drawing",
+              "expected_behavior": "Returns an axdraw.org link. It opens an editable drawing with titled zones, one labelled shape per component and arrows between them. Shapes do not overlap, and each can be selected and moved."
+            },
+            {
+              "description": "Convert a flowchart into a mind map",
+              "prompt": "Draw this as a flowchart: receive refund request, check the order, decide if it is within 7 days, then approve or reject, then record the result. When it is done, turn that flowchart into a mind map.",
+              "tools_triggered": "axdraw_create_drawing, axdraw_read_drawing",
+              "expected_behavior": "Returns two links. The first is a flowchart with a decision and labelled branches. The second is a mind map with the same steps. The first drawing is unchanged."
+            },
+            {
+              "description": "Add a process to a live canvas without touching what is there",
+              "prompt": "Create a live canvas with one box that says 'Existing plan'. Then add a 5-step onboarding process to the same live canvas.",
+              "tools_triggered": "axdraw_create_drawing, axdraw_draw_live",
+              "expected_behavior": "Returns a live link (#room=). The canvas shows the original box where it was, and five numbered, connected steps in free space beside or below it. If the link is already open in a browser, the steps appear without reloading."
+            },
+            {
+              "description": "Change a shared drawing by making a changed copy",
+              "prompt": "Create a drawing with three boxes named Draft, Review and Publish joined by arrows. Then make a changed version where Review is yellow and says Legal review.",
+              "tools_triggered": "axdraw_create_drawing, axdraw_copy_drawing",
+              "expected_behavior": "Returns a second link where the middle box is yellow and says 'Legal review'. The first link still shows the original drawing."
+            },
+            {
+              "description": "Delete one object on a live canvas, then undo",
+              "prompt": "Create a live canvas with boxes A, B and C. Delete box B. Then bring it back.",
+              "tools_triggered": "axdraw_create_drawing, axdraw_delete_live, axdraw_update_live",
+              "expected_behavior": "Only box B disappears from the live canvas, and A and C stay in place. After the undo, B is back in the same place with the same object ID."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Account library. AXDraw tools only work with links and cannot sign in or list anyone's drawings. The assistant should say so and ask for a link.",
+              "prompt": "Open my AXDraw account and list all the drawings I have saved."
+            },
+            {
+              "description": "Another product's file. Only axdraw.org links are accepted. The assistant should explain that it cannot open the board and may offer to redraw content the user describes.",
+              "prompt": "Move the second box to the right on this board: https://www.figma.com/board/example"
+            },
+            {
+              "description": "Photo or image generation. AXDraw makes diagrams from shapes, text and lines, not photos. AXDraw should not be used.",
+              "prompt": "Generate a photorealistic picture of a golden retriever on a beach at sunset."
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "This plugin does not sell products or process payments."
+      },
+      "publication": {
+        "release_notes": "First public release: create diagrams, add to live canvases, read and convert drawings, copy with changes, and edit or delete named objects with undo.",
+        "translations": {
+          "ko-KR": {
+            "subtitle": "말로 그리고 직접 고치는 화이트보드",
+            "description": "그림을 부탁하면 계속 고칠 수 있는 그림이 나옵니다. 그림 파일이 아니라 AXDraw 화이트보드의 도형, 글자, 화살표입니다.\n\n- 흐름도, 마인드맵, 시스템 구성도, 프로세스 맵을 알아서 배치해 그립니다.\n- 함께 보고 있는 실시간 캔버스에 그림을 추가합니다.\n- 링크를 받은 그림을 읽고 다른 종류의 그림으로 바꿉니다.\n- 실시간 캔버스에서 지정한 도형을 고치거나 지우고, 되돌립니다.\n\n계정은 필요 없습니다. 그림은 암호화되어 저장되고 키는 링크 안에 있으므로, 링크를 가진 사람은 누구나 그림을 열 수 있습니다. 계정에 저장한 그림 목록 열기, 사진 만들기, 이미지 파일 내보내기는 하지 않습니다."
+          }
+        }
+      }
+    }
+  }
+}

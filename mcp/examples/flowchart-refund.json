@@ -1,0 +1,31 @@
+{
+  "diagram": {
+    "kind": "flowchart",
+    "title": "환불 요청 처리 흐름",
+    "subtitle": "고객센터 접수부터 환불 완료까지",
+    "nodes": [
+      { "id": "start", "label": "환불 요청 접수", "role": "start" },
+      { "id": "check", "label": "주문 정보 확인", "detail": "주문번호, 결제 수단, 배송 상태" },
+      { "id": "within", "label": "구매 7일 이내인가요?", "role": "decision" },
+      { "id": "used", "label": "사용 흔적이 있나요?", "role": "decision" },
+      { "id": "manual", "label": "담당자 검토", "detail": "예외 사유와 증빙 확인", "role": "user" },
+      { "id": "approve", "label": "환불 승인", "detail": "결제 취소 요청 전송" },
+      { "id": "reject", "label": "환불 불가 안내", "detail": "사유와 대안 함께 안내", "color": "red" },
+      { "id": "log", "label": "처리 이력 저장", "role": "data" },
+      { "id": "end", "label": "완료", "role": "end" }
+    ],
+    "edges": [
+      { "from": "start", "to": "check" },
+      { "from": "check", "to": "within" },
+      { "from": "within", "to": "used", "label": "예" },
+      { "from": "within", "to": "manual", "label": "아니오" },
+      { "from": "used", "to": "approve", "label": "없음" },
+      { "from": "used", "to": "manual", "label": "있음" },
+      { "from": "manual", "to": "approve", "label": "승인" },
+      { "from": "manual", "to": "reject", "label": "거절" },
+      { "from": "approve", "to": "log" },
+      { "from": "reject", "to": "log" },
+      { "from": "log", "to": "end" }
+    ]
+  }
+}

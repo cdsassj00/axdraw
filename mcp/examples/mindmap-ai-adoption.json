@@ -1,0 +1,29 @@
+{
+  "diagram": {
+    "kind": "mindmap",
+    "title": "사내 AI 도입 준비",
+    "nodes": [
+      { "id": "root", "label": "사내 AI 도입" },
+      { "id": "goal", "label": "목표 정하기", "parent": "root" },
+      { "id": "g1", "label": "반복 업무 시간 절감", "parent": "goal" },
+      { "id": "g2", "label": "고객 응답 품질 개선", "parent": "goal" },
+      { "id": "g3", "label": "측정 지표 합의", "parent": "goal" },
+      { "id": "data", "label": "데이터 준비", "parent": "root" },
+      { "id": "d1", "label": "문서 정리와 권한 분류", "parent": "data" },
+      { "id": "d2", "label": "개인정보 비식별화", "parent": "data" },
+      { "id": "tool", "label": "도구 선택", "parent": "root" },
+      { "id": "t1", "label": "챗봇", "parent": "tool" },
+      { "id": "t2", "label": "문서 검색(RAG)", "parent": "tool" },
+      { "id": "t3", "label": "업무 자동화 에이전트", "parent": "tool" },
+      { "id": "t31", "label": "승인 단계 필수", "parent": "t3" },
+      { "id": "t32", "label": "실행 기록 보관", "parent": "t3" },
+      { "id": "people", "label": "사람과 교육", "parent": "root" },
+      { "id": "p1", "label": "부서별 담당자 지정", "parent": "people" },
+      { "id": "p2", "label": "실습 중심 교육", "parent": "people" },
+      { "id": "risk", "label": "위험 관리", "parent": "root" },
+      { "id": "r1", "label": "잘못된 답변 검수", "parent": "risk" },
+      { "id": "r2", "label": "보안 점검", "parent": "risk" },
+      { "id": "r3", "label": "비용 상한 설정", "parent": "risk" }
+    ]
+  }
+}

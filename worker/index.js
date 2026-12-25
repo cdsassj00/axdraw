@@ -20,6 +20,8 @@
  *   GET|DELETE /api/cloud/account, POST /api/cloud/consent  (Bearer)
  *   /api/boards…  class post-it boards — see worker/boards.js
  *   /api/codes…, /j/:code  six-digit join codes — see worker/codes.js
+ *   DELETE /api/scenes/:id, /api/rooms/:id, /api/operator…  deletion for good
+ *                          — see worker/deletion.js
  *
  * CORS is open on purpose: ids are unguessable (60 bits) and the content is
  * ciphertext, so the origin of the reader adds no protection worth having,
@@ -28,6 +30,22 @@
 
 import { handleBoards } from "./boards.js";
 import { handleCodes } from "./codes.js";
+import {
+  askRoom,
+  CLOSED_GONE,
+  deleteShare,
+  eraseCanvas,
+  eraseRoom,
+  eraseWorkspace,
+  isOwner,
+  mayErase,
+  operate,
+  ownerKeyFrom,
+  proofFrom,
+  roomExists,
+  shareGone,
+} from "./deletion.js";
+import { listAll, sameDigest, sha256Hex } from "./util.js";
 
 const MAX_BYTES = 20 * 1024 * 1024; // KV values cap at 25 MiB; leave headroom.
 // Cloud canvases stream straight to R2, never held in memory, so they can be
@@ -46,7 +64,7 @@ const CORS_HEADERS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
   "access-control-allow-headers":
-    "content-type, x-ai-key, authorization, x-canvas-name, x-base-version, x-board-key, x-post-key, x-file-name",
+    "content-type, x-ai-key, authorization, x-canvas-name, x-base-version, x-board-key, x-post-key, x-file-name, x-owner-key, x-owner-proof",
   "access-control-expose-headers": "x-room-store, x-room-version, x-canvas-updated",
 };
 
@@ -63,6 +81,8 @@ function json(data, status = 200) {
     headers: { "content-type": "application/json", ...CORS_HEADERS },
   });
 }
+
+const ERASE_RETRY_MS = 60 * 1000;
 
 /**
  * A collaboration room.
@@ -92,9 +112,14 @@ export class Room {
     const url = new URL(request.url);
     const scene = /^\/api\/rooms\/([A-Za-z0-9]+)\/scene$/.exec(url.pathname);
     if (scene) return this.scene(request, scene[1]);
+    // Only this Worker can ask these (askRoom); the router forwards nothing
+    // but /api/rooms/… from outside.
+    if (url.hostname === "room") return this.control(url.pathname.slice(1), await request.json());
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("Expected a WebSocket", { status: 426 });
     }
+    const gone = await this.gone();
+    if (gone) return this.refuse(gone);
     const pair = new WebSocketPair();
     this.state.acceptWebSocket(pair[1]);
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -111,7 +136,118 @@ export class Room {
     return (await this.state.storage.get("version")) ?? 0;
   }
 
+  /** Set once the room is held or deleted: { state, at, id, erased }. */
+  async gone() {
+    return (await this.state.storage.get("gone")) ?? null;
+  }
+
+  refuse(gone) {
+    return json({ error: gone.state }, 410);
+  }
+
+  /** Puts everyone out. Their pages keep what they see, but can save no more. */
+  disconnect(reason) {
+    for (const ws of this.state.getWebSockets()) {
+      try {
+        ws.close(CLOSED_GONE, reason);
+      } catch {
+        // Already closing.
+      }
+    }
+  }
+
+  /** Ownership, holding and deletion; one at a time with the saves. */
+  control(action, details) {
+    if (action === "state") return this.gone().then((gone) => json({ state: gone?.state ?? "open" }));
+    return this.serial(async () => {
+      const { id, proof, key, urgent } = details;
+      const [gone, owner, version] = [await this.gone(), await this.state.storage.get("owner"), await this.version()];
+      if (action === "claim") {
+        if (gone) return this.refuse(gone);
+        if (owner) return owner === proof ? json({ owned: true }) : json({ error: "already owned" }, 409);
+        // Whoever makes a room claims it before anyone has its link. Once it
+        // has been used, a claim could come from any guest.
+        if (version > 0 || this.state.getWebSockets().length || (await roomExists(this.env, id))) {
+          return json({ error: "already in use" }, 409);
+        }
+        await this.state.storage.put("owner", proof);
+        return json({ owned: true });
+      }
+
+      const exists = !gone?.erased && (await roomExists(this.env, id));
+      if (!exists && !gone && !owner && !version) return json({ error: "not found" }, 404);
+      if (action === "status") return json(await this.status(id, { gone, owner, version, exists }));
+      if (action === "delete" && !(await isOwner(owner, key))) {
+        return json({ error: owner ? "not the owner" : "no owner on record" }, 403);
+      }
+      if (action === "delete" || action === "erase") {
+        if (gone?.state !== "deleted") {
+          if (action === "erase" && !mayErase(gone, urgent)) {
+            return json({ error: "hold it for 14 days first", since: gone?.at ?? null }, 409);
+          }
+          // First, and for good: from here on every save is refused.
+          await this.state.storage.put("gone", { state: "deleted", at: Date.now(), id, erased: false });
+          this.disconnect("deleted");
+        }
+        const erased = gone?.erased || (await this.erase());
+        return json({ ok: true, erased }, erased ? 200 : 202);
+      }
+      if (gone?.state === "deleted") return json({ error: "already deleted" }, 409);
+      if (action === "hold") {
+        if (!gone) await this.state.storage.put("gone", { state: "held", at: Date.now(), id });
+        this.disconnect("held");
+        return json({ ok: true, state: "held" });
+      }
+      if (action === "release") {
+        await this.state.storage.delete("gone");
+        return json({ ok: true, state: "open" });
+      }
+      return json({ error: "invalid action" }, 400);
+    });
+  }
+
+  /**
+   * Removes what is stored. The alarm is set beforehand, so that a crash or a
+   * storage outage half-way still ends with everything gone.
+   */
+  async erase() {
+    const gone = await this.gone();
+    if (gone?.state !== "deleted" || gone.erased) return true;
+    await this.state.storage.setAlarm(Date.now() + ERASE_RETRY_MS);
+    try {
+      await eraseRoom(this.env, gone.id);
+    } catch {
+      return false;
+    }
+    await this.state.storage.put("gone", { ...gone, erased: true });
+    await this.state.storage.deleteAlarm();
+    return true;
+  }
+
+  async alarm() {
+    await this.serial(() => this.erase());
+  }
+
+  /** What the operator sees: never anything that opens the room. */
+  async status(id, { gone, owner, version, exists }) {
+    const object = this.env.ROOM_SCENES ? await this.env.ROOM_SCENES.head(`room/${id}`) : null;
+    const copies = this.env.ROOM_SCENES ? (await listAll(this.env.ROOM_SCENES, `history/room/${id}/`)).length : 0;
+    return {
+      state: gone?.state ?? "open",
+      since: gone?.at ?? null,
+      ...(gone?.state === "deleted" ? { erased: gone.erased } : {}),
+      exists,
+      owned: Boolean(owner),
+      saves: version,
+      saved: object?.uploaded ?? null,
+      copies,
+      connected: this.state.getWebSockets().length,
+    };
+  }
+
   async scene(request, id) {
+    const gone = await this.gone();
+    if (gone) return this.refuse(gone);
     if (request.method === "GET") {
       // Version first, then the scene: a save landing in between hands out a
       // newer scene under an older number, which only costs one extra merge —
@@ -139,6 +275,10 @@ export class Room {
     if (body.byteLength > MAX_BYTES) return json({ error: "too large" }, 413);
     const baseHeader = request.headers.get("x-base-version");
     return this.serial(async () => {
+      // Again, now that it is this save's turn: the room may have been deleted
+      // while it waited. This also covers old pages, which send no version.
+      const gone = await this.gone();
+      if (gone) return this.refuse(gone);
       const current = await this.version();
       // No header: a page from before versions existed. It still saves —
       // refusing would lose its work — and reloads into the new code soon.
@@ -346,6 +486,14 @@ const SCHEMA = [
      failed INTEGER NOT NULL DEFAULT 0,
      locked_until INTEGER NOT NULL DEFAULT 0
    )`,
+  // Which canvases were deleted, so that another device's copy, or a save
+  // already on its way, does not bring one back.
+  `CREATE TABLE IF NOT EXISTS deleted_canvases (
+     workspace_id TEXT NOT NULL,
+     id TEXT NOT NULL,
+     deleted_at INTEGER NOT NULL,
+     PRIMARY KEY (workspace_id, id)
+   )`,
 ];
 
 // Columns added after the first deploy. SQLite has no ADD COLUMN IF NOT
@@ -376,20 +524,6 @@ function ensureSchema(db) {
   return schemaReady;
 }
 
-async function sha256Hex(text) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-/** Constant-time string comparison for equal-length hex digests. */
-function sameDigest(a, b) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-/** Resolves `Authorization: Bearer <workspace>.<token>` to a workspace row. */
 async function authenticate(request, env) {
   const header = request.headers.get("authorization") ?? "";
   const match = /^Bearer ([A-Za-z0-9]{10,40})\.([A-Za-z0-9_-]{20,100})$/.exec(header);
@@ -437,17 +571,6 @@ function historyToDrop(stamps, now) {
   return drop;
 }
 
-async function listAll(bucket, prefix) {
-  const keys = [];
-  let cursor;
-  do {
-    const page = await bucket.list({ prefix, cursor, limit: 1000 });
-    for (const object of page.objects) keys.push(object.key);
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor);
-  return keys;
-}
-
 async function keepHistory(env, key) {
   if (!env.ROOM_SCENES) return;
   try {
@@ -481,11 +604,6 @@ async function getCanvasBody(env, workspace, id) {
     return object ? object.body : null;
   }
   return env.SCENES.get(canvasKey(workspace, id), { type: "arrayBuffer" });
-}
-
-async function deleteCanvasBody(env, workspace, id) {
-  if (env.ROOM_SCENES) return env.ROOM_SCENES.delete(canvasKey(workspace, id));
-  return env.SCENES.delete(canvasKey(workspace, id));
 }
 
 async function handleCloud(request, env, url) {
@@ -660,9 +778,10 @@ async function handleCloud(request, env, url) {
     const { results } = await env.DB.prepare("SELECT id FROM canvases WHERE workspace_id = ?")
       .bind(account.id)
       .all();
-    await Promise.all((results ?? []).map((row) => deleteCanvasBody(env, account.id, row.id)));
+    await eraseWorkspace(env, account.id, (results ?? []).map((row) => row.id));
     await env.DB.batch([
       env.DB.prepare("DELETE FROM canvases WHERE workspace_id = ?").bind(account.id),
+      env.DB.prepare("DELETE FROM deleted_canvases WHERE workspace_id = ?").bind(account.id),
       env.DB.prepare("DELETE FROM workspaces WHERE id = ?").bind(account.id),
       env.DB.prepare("DELETE FROM accounts WHERE workspace_id = ?").bind(account.id),
       env.DB.prepare(
@@ -678,8 +797,9 @@ async function handleCloud(request, env, url) {
     )
       .bind(account.id)
       .all();
+    const deleted = await env.DB.prepare("SELECT id FROM deleted_canvases WHERE workspace_id = ?").bind(account.id).all();
     await env.DB.prepare("UPDATE workspaces SET last_seen = ? WHERE id = ?").bind(now, account.id).run();
-    return json({ canvases: results ?? [] });
+    return json({ canvases: results ?? [], deleted: (deleted.results ?? []).map((row) => row.id) });
   }
 
   // Earlier copies kept by keepHistory(): the list, then any one of them.
@@ -729,6 +849,10 @@ async function handleCloud(request, env, url) {
     }
 
     if (request.method === "PUT") {
+      const gone = await env.DB.prepare("SELECT 1 FROM deleted_canvases WHERE workspace_id = ? AND id = ?")
+        .bind(account.id, id)
+        .first();
+      if (gone) return json({ error: "deleted" }, 410);
       // Optimistic concurrency: a device that has not seen the latest save
       // must merge it first instead of writing over another device's work.
       const base = Number(request.headers.get("x-base-version") ?? 0);
@@ -752,18 +876,31 @@ async function handleCloud(request, env, url) {
       // previous save never looks newer than what it is building on.
       const updated = Math.max(now, (row?.updated_at ?? 0) + 1);
       await putCanvasBody(env, account.id, id, body);
-      await env.DB.prepare(
-        `INSERT INTO canvases (workspace_id, id, name, size, updated_at) VALUES (?, ?, ?, ?, ?)
+      // Only if neither the canvas nor the account was deleted while the body
+      // was uploading; otherwise what was just written has to go as well.
+      const listed = await env.DB.prepare(
+        `INSERT INTO canvases (workspace_id, id, name, size, updated_at)
+         SELECT ?1, ?2, ?3, ?4, ?5
+         WHERE NOT EXISTS (SELECT 1 FROM deleted_canvases WHERE workspace_id = ?1 AND id = ?2)
+           AND EXISTS (SELECT 1 FROM workspaces WHERE id = ?1)
          ON CONFLICT(workspace_id, id) DO UPDATE SET name = excluded.name, size = excluded.size, updated_at = excluded.updated_at`,
       )
         .bind(account.id, id, name, size, updated)
         .run();
+      if (!listed.meta.changes) {
+        await eraseCanvas(env, canvasKey(account.id, id));
+        return json({ error: "deleted" }, 410);
+      }
       return json({ ok: true, updated });
     }
 
     if (request.method === "DELETE") {
-      await deleteCanvasBody(env, account.id, id);
-      await env.DB.prepare("DELETE FROM canvases WHERE workspace_id = ? AND id = ?").bind(account.id, id).run();
+      // The mark first, so that nothing can be saved behind the eraser's back.
+      await env.DB.batch([
+        env.DB.prepare("INSERT OR IGNORE INTO deleted_canvases (workspace_id, id, deleted_at) VALUES (?, ?, ?)").bind(account.id, id, now),
+        env.DB.prepare("DELETE FROM canvases WHERE workspace_id = ? AND id = ?").bind(account.id, id),
+      ]);
+      await eraseCanvas(env, canvasKey(account.id, id));
       return json({ ok: true });
     }
   }
@@ -779,8 +916,8 @@ async function handleCloud(request, env, url) {
  * some students and worked for others. R2 has no such window. Old links that
  * were written to KV keep working through the fallback read.
  */
-async function putShare(env, id, body) {
-  if (env.ROOM_SCENES) return env.ROOM_SCENES.put(`share/${id}`, body);
+async function putShare(env, id, body, owner) {
+  if (env.ROOM_SCENES) return env.ROOM_SCENES.put(`share/${id}`, body, owner ? { customMetadata: { owner } } : undefined);
   return env.SCENES.put(id, body);
 }
 
@@ -1018,7 +1155,10 @@ export default {
 
       if (url.pathname === "/api/codes" || url.pathname.startsWith("/api/codes/")) {
         try {
-          return await handleCodes(request, env, url, { json });
+          return await handleCodes(request, env, url, {
+            json,
+            roomState: async (id) => (await (await askRoom(env, id, "state")).json()).state,
+          });
         } catch (error) {
           return json({ error: "join code request failed", detail: String(error).slice(0, 200) }, 500);
         }
@@ -1043,6 +1183,20 @@ export default {
         } catch (error) {
           return json({ error: "cloud storage failed", detail: String(error).slice(0, 200) }, 500);
         }
+      }
+
+      if (url.pathname === "/api/operator/drawings" && request.method === "POST") return operate(request, env, json);
+
+      // Who a room belongs to, whether it is still there, and deleting it.
+      const owned = /^\/api\/rooms\/([A-Za-z0-9]{1,40})(\/owner)?$/.exec(url.pathname);
+      if (owned && env.ROOMS) {
+        const [, id, claim] = owned;
+        if (claim && request.method === "POST") {
+          const proof = proofFrom(request);
+          return proof ? askRoom(env, id, "claim", { proof }) : json({ error: "invalid proof" }, 400);
+        }
+        if (!claim && request.method === "GET") return askRoom(env, id, "state");
+        if (!claim && request.method === "DELETE") return askRoom(env, id, "delete", { key: ownerKeyFrom(request) });
       }
 
       const room = /^\/api\/rooms\/([A-Za-z0-9]+)\/ws$/.exec(url.pathname);
@@ -1103,18 +1257,22 @@ export default {
         if (body.byteLength === 0) return json({ error: "empty body" }, 400);
         if (body.byteLength > MAX_BYTES) return json({ error: "too large" }, 413);
         const id = randomId();
-        await putShare(env, id, body);
-        return json({ id });
+        const owner = env.ROOM_SCENES ? proofFrom(request) : null;
+        await putShare(env, id, body, owner);
+        return json({ id, owned: Boolean(owner) });
       }
 
       const match = /^\/api\/scenes\/([A-Za-z0-9]+)$/.exec(url.pathname);
+      if (match && request.method === "DELETE") return deleteShare(env, match[1], ownerKeyFrom(request), json);
       if (match && request.method === "GET") {
-        const body = await getShare(env, match[1]);
-        if (!body) return json({ error: "not found" }, 404);
+        const [gone, body] = await Promise.all([shareGone(env, match[1]), getShare(env, match[1])]);
+        // 404 like any other missing link, which every page already understands.
+        if (gone || !body) return json({ error: gone?.state ?? "not found" }, 404);
         return new Response(body, {
           headers: {
             "content-type": "application/octet-stream",
-            "cache-control": "public, max-age=31536000, immutable",
+            // Never kept by a browser: a deleted drawing would live on there.
+            "cache-control": "no-store",
             ...CORS_HEADERS,
           },
         });

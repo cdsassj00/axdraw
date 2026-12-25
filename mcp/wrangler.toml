@@ -1,0 +1,47 @@
+# AXDraw's remote MCP server. Separate from the site's Worker (../wrangler.toml):
+# deploying, throttling or deleting this one never touches axdraw.org.
+#
+#   npm run deploy:check                     build only, uploads nothing
+#   npx wrangler deploy                      real deployment, after approval
+name = "axdraw-mcp"
+main = "src/worker.ts"
+compatibility_date = "2026-08-01"
+workers_dev = true
+preview_urls = false
+keep_vars = true
+
+# Uncomment at launch, once the name is decided. Cloudflare then creates the
+# DNS record and certificate.
+# [[routes]]
+# pattern = "mcp.axdraw.org"
+# custom_domain = true
+
+# The site's own public API, reached inside Cloudflare instead of over the
+# internet. The only thing this Worker can talk to.
+[[services]]
+binding = "AXDRAW"
+service = "axdraw"
+
+[vars]
+SITE_ORIGIN = "https://axdraw.org"
+# Two more are set in the Cloudflare dashboard, not here:
+#   SUPPORT_EMAIL  shown on /privacy, /terms and /support
+#   LEGAL_STATUS   "final" removes those pages' draft banner, once approved
+# Writing them here would replace the approved values on the next deploy;
+# keep_vars (at the top) is what leaves them alone.
+
+# OPENAI_APPS_CHALLENGE is set only when OpenAI has issued a token:
+#   npx wrangler secret put OPENAI_APPS_CHALLENGE
+
+# Counts calls per minute, in memory. The limits are in src/worker.ts.
+[[durable_objects.bindings]]
+name = "LIMITER"
+class_name = "Limiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Limiter"]
+
+# Request logs would hold addresses and timings of people's calls. Off.
+[observability]
+enabled = false

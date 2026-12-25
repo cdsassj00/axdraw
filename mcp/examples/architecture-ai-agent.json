@@ -1,0 +1,45 @@
+{
+  "diagram": {
+    "kind": "architecture",
+    "title": "AI 에이전트 아키텍처",
+    "subtitle": "요청 하나가 계획, 도구 실행, 검증을 거쳐 답변이 되기까지",
+    "groups": [
+      { "id": "channel", "label": "사용자 채널", "color": "orange" },
+      { "id": "core", "label": "에이전트 코어", "color": "violet" },
+      { "id": "tools", "label": "도구", "color": "blue" },
+      { "id": "memory", "label": "지식과 기억", "color": "teal" },
+      { "id": "ops", "label": "운영", "color": "grey" }
+    ],
+    "nodes": [
+      { "id": "web", "label": "웹 앱", "group": "channel" },
+      { "id": "slack", "label": "메신저 봇", "group": "channel" },
+      { "id": "api", "label": "외부 API", "group": "channel" },
+      { "id": "guard", "label": "입력 검사", "detail": "권한, 금지 요청 확인", "group": "core" },
+      { "id": "planner", "label": "플래너", "detail": "목표를 단계로 나눔", "group": "core", "role": "ai" },
+      { "id": "executor", "label": "실행기", "detail": "도구 호출과 재시도", "group": "core", "role": "ai" },
+      { "id": "critic", "label": "검증기", "detail": "결과와 근거 점검", "group": "core", "role": "ai" },
+      { "id": "search", "label": "웹 검색", "group": "tools" },
+      { "id": "code", "label": "코드 실행", "group": "tools" },
+      { "id": "crm", "label": "사내 시스템", "group": "tools" },
+      { "id": "vector", "label": "벡터 DB", "detail": "문서 임베딩", "group": "memory" },
+      { "id": "session", "label": "대화 기억", "detail": "세션 요약", "group": "memory" },
+      { "id": "trace", "label": "실행 기록", "group": "ops" },
+      { "id": "eval", "label": "품질 평가", "group": "ops" }
+    ],
+    "edges": [
+      { "from": "web", "to": "guard" },
+      { "from": "slack", "to": "guard" },
+      { "from": "api", "to": "guard" },
+      { "from": "guard", "to": "planner" },
+      { "from": "planner", "to": "executor", "label": "계획" },
+      { "from": "executor", "to": "critic", "label": "결과" },
+      { "from": "executor", "to": "search" },
+      { "from": "executor", "to": "code" },
+      { "from": "executor", "to": "crm" },
+      { "from": "planner", "to": "session", "arrows": "both" },
+      { "from": "planner", "to": "vector", "label": "검색" },
+      { "from": "critic", "to": "trace", "line": "dashed" },
+      { "from": "trace", "to": "eval", "line": "dashed" }
+    ]
+  }
+}

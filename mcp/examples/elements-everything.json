@@ -1,0 +1,21 @@
+{
+  "background": "#fffdf7",
+  "elements": [
+    { "type": "frame", "id": "board", "x": -40, "y": -70, "width": 1080, "height": 760, "name": "요소 견본" },
+    { "type": "text", "x": 0, "y": -40, "text": "AXDraw가 그릴 수 있는 것", "fontSize": 30, "fontFamily": "pretendard", "fontWeight": 700 },
+    { "type": "rectangle", "id": "rect", "x": 0, "y": 40, "width": 220, "height": 100, "label": "사각형 (모서리 둥글게)", "backgroundColor": "#a5d8ff", "fillStyle": "solid", "rounded": true },
+    { "type": "ellipse", "id": "oval", "x": 380, "y": 40, "width": 220, "height": 100, "label": "타원", "backgroundColor": "#b2f2bb", "fillStyle": "hachure" },
+    { "type": "diamond", "id": "rhombus", "x": 760, "y": 20, "width": 240, "height": 140, "label": "마름모", "backgroundColor": "#ffec99", "fillStyle": "cross-hatch", "strokeColor": "#e67700" },
+    { "type": "arrow", "id": "a1", "from": "rect", "to": "oval", "label": "곧은 화살표" },
+    { "type": "arrow", "id": "a2", "from": "oval", "to": "rhombus", "route": "curve", "strokeStyle": "dashed", "strokeColor": "#1971c2" },
+    { "type": "rectangle", "id": "code", "x": 0, "y": 280, "width": 300, "height": 90, "label": "code + mono 글꼴", "fontFamily": "code", "strokeWidth": 1, "roughness": 0 },
+    { "type": "arrow", "id": "a3", "from": "rhombus", "to": "code", "route": "elbow", "label": "꺾인 화살표", "endArrowhead": "triangle" },
+    { "type": "rectangle", "id": "tilted", "x": 420, "y": 290, "width": 200, "height": 80, "label": "회전", "angle": -0.2, "backgroundColor": "#ffc9c9", "strokeColor": "#c92a2a" },
+    { "type": "line", "id": "line", "x": 700, "y": 300, "width": 260, "height": 0, "strokeWidth": 4, "strokeStyle": "dotted" },
+    { "type": "line", "id": "triangle", "x": 720, "y": 460, "points": [[0, 0], [90, -110], [180, 0], [0, 0]], "backgroundColor": "#d0bfff", "fillStyle": "solid" },
+    { "type": "freedraw", "id": "scribble", "x": 420, "y": 470, "points": [[0, 0], [20, -30], [45, -38], [70, -10], [95, 20], [125, 22], [150, -8], [180, -30], [215, -12]], "strokeWidth": 3, "strokeColor": "#2f9e44" },
+    { "type": "rectangle", "id": "g1", "x": 0, "y": 450, "width": 140, "height": 70, "label": "묶음 1", "group": "pair", "backgroundColor": "#eebefa", "fillStyle": "solid" },
+    { "type": "rectangle", "id": "g2", "x": 160, "y": 450, "width": 140, "height": 70, "label": "묶음 2", "group": "pair", "backgroundColor": "#eebefa", "fillStyle": "solid" },
+    { "type": "text", "id": "para", "x": 0, "y": 570, "width": 460, "text": "긴 글은 낱말 단위로 줄을 바꿉니다. 한글은 글자 사이 어디서나 끊길 수 있어서, 낱말이 갈라지지 않도록 미리 줄을 나눠 둡니다.", "fontFamily": "noto", "fontSize": 18, "opacity": 80 }
+  ]
+}

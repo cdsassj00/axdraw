@@ -218,7 +218,7 @@ npx wrangler d1 create axdraw-db
 
 **커피 후원(토스페이먼츠)**: `/coffee` 페이지의 결제는 서버 승인(confirm)이 있어야 완료됩니다. 최초 1회 시크릿 키 등록이 필요합니다 — 로컬에서 `npx wrangler secret put TOSS_SECRET_KEY` 실행 후 `live_sk_…` 값 붙여넣기 (또는 Cloudflare 대시보드 → Workers → axdraw → Settings → Variables → Add secret). 시크릿 키는 코드·채팅에 절대 노출하지 않습니다.
 
-Workers 무료 플랜(일 10만 요청, KV 1GB, R2 10GB, D1 5GB, Durable Objects 포함)으로 충분합니다. 서버 코드는 `worker/index.js` 하나가 전부입니다 — 스냅샷·방·클라우드 캔버스 저장(R2) + 협업 방(Durable Object) 중계 + 클라우드 계정·동의 기록(D1).
+Workers 무료 플랜(일 10만 요청, KV 1GB, R2 10GB, D1 5GB, Durable Objects 포함)으로 충분합니다. 서버 코드는 `worker/` 폴더가 전부입니다(그림을 완전히 지우는 부분은 [`worker/deletion.js`](docs/mcp/deletion.md)) — 스냅샷·방·클라우드 캔버스 저장(R2) + 협업 방(Durable Object) 중계 + 클라우드 계정·동의 기록(D1).
 
 **통합 테스트**: `npm run build && node tests/integration.mjs` — 실제 `worker/index.js`를 `wrangler dev`(로컬 Durable Object·R2·KV·D1, 매번 새 상태)로 띄우고, 교사·학생·두 번째 기기 등 여러 브라우저 프로필로 공유 링크, 실시간 방, 클라우드 저장을 끝까지 검증합니다. `vite preview`로 도는 `tests/e2e.mjs`는 서버가 없어서 이 부분을 볼 수 없었습니다.
 
@@ -256,18 +256,23 @@ VITE_BASE=/axdraw/ npm run build   # 하위 경로로 서비스할 때
 
 ## AI로 그리기 (MCP)
 
-`mcp/index.js`는 의존성 없는 MCP 서버입니다(Node 20+). AI 에이전트(Claude Code 등)가 axdraw에 직접 그림을 그릴 수 있게 합니다.
+AI(ChatGPT, Codex, Claude 등)가 axdraw에 직접 그림을 그리게 하는 MCP 서버입니다. 이미지가 아니라 캔버스에서 바로 고칠 수 있는 도형이 만들어집니다. Node 20 이상에서 설치 없이 실행됩니다.
 
 ```bash
 claude mcp add axdraw -- node /path/to/axdraw/mcp/index.js
 ```
 
+![AI가 그린 시스템 구성도](docs/mcp/images/architecture-ai-agent.webp)
+
 제공 도구:
 
-- **`axdraw_create_drawing`** — 요소 명세(사각형/타원/마름모/화살표/선/텍스트, `label`로 도형 가운데 글자)를 받아 장면을 만들고, 브라우저와 같은 방식으로 **클라이언트에서 암호화**해 공유 API에 올린 뒤 `https://axdraw.org/#share=…` 링크를 돌려줍니다. 서버에는 암호문만 저장되고 키는 URL 프래그먼트에만 있습니다.
-- **`axdraw_draw_live`** — 사용자가 라이브 협업을 켜고 `#room=…` 링크를 붙여넣으면, AI가 그 방에 접속해 **실시간으로 캔버스에 그립니다.** (같은 E2E 암호화 프로토콜 사용)
+- **`axdraw_create_drawing`** — 흐름도, 마인드맵, 시스템 구성도, 프로세스 맵은 노드와 연결만 주면 알아서 배치합니다. 좌표를 직접 지정할 수도 있습니다. 암호화해 올린 뒤 링크를 돌려줍니다.
+- **`axdraw_draw_live`** — 라이브 협업 링크(`#room=…`)를 붙여넣으면 그 방에 **실시간으로 추가**합니다. 기존 그림은 건드리지 않습니다.
+- **`axdraw_read_drawing`** — 그림의 객체 ID, 위치, 연결 관계를 읽습니다.
+- **`axdraw_copy_drawing`** — 원본은 두고, 바꾼 사본을 새 링크로 만듭니다.
+- **`axdraw_update_live`**, **`axdraw_delete_live`** — 라이브 방에서 지정한 객체만 고치거나 지웁니다. 되돌리는 방법을 함께 돌려줍니다.
 
-셀프 호스팅이라면 `AXDRAW_ORIGIN=https://내주소` 환경 변수로 대상 서버를 바꿀 수 있습니다.
+셀프 호스팅이라면 `AXDRAW_ORIGIN=https://내주소` 환경 변수로 대상 서버를 바꿀 수 있습니다. 원격 접속(HTTPS)용 Worker도 `mcp/`에 있으며 시험 중입니다. 사용법, 보안, 배포는 [docs/mcp](docs/mcp/README.md)를 참고하세요.
 
 ### 사이트 안에서 AI로 그리기 (✨ AI 버튼)
 

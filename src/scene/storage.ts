@@ -61,6 +61,11 @@ export interface BoardMeta {
   cloudSynced?: number;
   /** Listed in the cloud but not yet downloaded to this browser. */
   remote?: boolean;
+  /**
+   * Deleted from the account on another device. What this browser holds stays,
+   * but is not uploaded again: that would undo the deletion.
+   */
+  cloudDeleted?: boolean;
   /** The class board (post-it wall) paired with this canvas, by its slug. */
   classBoard?: string;
   /**
@@ -239,7 +244,7 @@ export function deleteBoard(id: string): void {
 /** Attaches (or with `undefined`, detaches) a room or share link to a board. */
 export function setBoardLink(
   id: string,
-  link: Partial<Pick<BoardMeta, "room" | "shareId" | "cloudSynced" | "remote" | "cloudSignature" | "classBoard">>,
+  link: Partial<Pick<BoardMeta, "room" | "shareId" | "cloudSynced" | "remote" | "cloudSignature" | "classBoard" | "cloudDeleted">>,
 ): void {
   writeIndex(readIndex().map((board) => (board.id === id ? { ...board, ...link } : board)));
 }

@@ -69,7 +69,14 @@ function targetOf(body) {
   return null;
 }
 
-export async function handleCodes(request, env, url, { json }) {
+/** Forgets every code for a room, and with it the room's key. */
+export async function dropRoomCodes(db, id) {
+  if (!db) return;
+  await ensureSchema(db);
+  await db.prepare("DELETE FROM join_codes WHERE kind = 'room' AND target LIKE ?").bind(`${id},%`).run();
+}
+
+export async function handleCodes(request, env, url, { json, roomState }) {
   if (!env.DB) return json({ error: "join codes are not configured" }, 503);
   await ensureSchema(env.DB);
   const now = Date.now();
@@ -81,6 +88,15 @@ export async function handleCodes(request, env, url, { json }) {
       const board = await env.DB.prepare("SELECT 1 FROM class_boards WHERE slug = ?").bind(wanted.target).first().catch(() => null);
       if (!board) return json({ error: "board not found" }, 404);
     }
+    // Checked once the code is stored, so that one made while the room is
+    // being deleted does not outlive it.
+    const issued = async (code) => {
+      const [id] = wanted.target.split(",");
+      const state = wanted.kind === "room" ? await roomState(id) : "open";
+      if (state === "open") return json({ code, expiresAt });
+      if (state === "deleted") await dropRoomCodes(env.DB, id);
+      return json({ error: "this room is no longer available" }, 410);
+    };
     // One code per target: asking again renews it instead of minting another.
     const existing = await env.DB.prepare("SELECT code FROM join_codes WHERE kind = ? AND target = ? AND expires_at > ?")
       .bind(wanted.kind, wanted.target, now)
@@ -88,7 +104,7 @@ export async function handleCodes(request, env, url, { json }) {
     const expiresAt = now + CODE_TTL_MS;
     if (existing) {
       await env.DB.prepare("UPDATE join_codes SET expires_at = ? WHERE code = ?").bind(expiresAt, existing.code).run();
-      return json({ code: existing.code, expiresAt });
+      return issued(existing.code);
     }
     for (let attempt = 0; attempt < 8; attempt++) {
       const code = randomCode();
@@ -101,7 +117,7 @@ export async function handleCodes(request, env, url, { json }) {
       )
         .bind(code, wanted.kind, wanted.target, now, expiresAt)
         .run();
-      return json({ code, expiresAt });
+      return issued(code);
     }
     return json({ error: "could not find a free code, try again" }, 503);
   }

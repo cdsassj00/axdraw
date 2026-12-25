@@ -32,6 +32,8 @@ export interface RoomMeta {
    * and so that rejoining the same room returns to the same canvas.
    */
   boardId?: string;
+  /** Deletes the room from the server; only in the hands of whoever made it. */
+  owner?: string;
   /** When this entry last changed — the newer side wins when lists merge. */
   updated?: number;
   /** Removed from the list. Kept as a marker so the removal reaches other devices. */
@@ -81,7 +83,7 @@ export function mergeRoomRecords(remote: readonly RoomMeta[]): boolean {
     if (!room || typeof room.id !== "string" || typeof room.key !== "string") continue;
     const local = merged.get(room.id);
     if (!local || (room.updated ?? 0) > (local.updated ?? 0)) {
-      merged.set(room.id, { ...room, boardId: room.boardId ?? local?.boardId });
+      merged.set(room.id, { ...room, boardId: room.boardId ?? local?.boardId, owner: room.owner ?? local?.owner });
       changed = true;
     }
   }
@@ -101,7 +103,7 @@ export function clearRoomRecords(): void {
 export function rememberRoom(id: string, key: string, name: string): void {
   const previous = read().find((room) => room.id === id);
   const rooms = read().filter((room) => room.id !== id);
-  rooms.unshift({ id, key, name, visited: Date.now(), boardId: previous?.boardId, updated: Date.now() });
+  rooms.unshift({ id, key, name, visited: Date.now(), boardId: previous?.boardId, owner: previous?.owner, updated: Date.now() });
   write(rooms.slice(0, MAX_ROOMS));
 }
 
@@ -123,6 +125,15 @@ export function setRoomBoard(id: string, key: string, boardId: string): void {
   }
   rooms.unshift({ id, key, name: "", visited: Date.now(), boardId, updated: Date.now() });
   write(rooms.slice(0, MAX_ROOMS));
+}
+
+/** The key that deletes a room, if it was made on this account or browser. */
+export function roomOwnerKey(id: string): string | undefined {
+  return read().find((room) => room.id === id)?.owner;
+}
+
+export function setRoomOwner(id: string, owner: string): void {
+  write(read().map((room) => (room.id === id ? { ...room, owner, updated: Date.now() } : room)));
 }
 
 /** The room no longer lives in any canvas (its live sharing was stopped). */

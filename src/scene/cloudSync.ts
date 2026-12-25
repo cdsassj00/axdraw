@@ -15,16 +15,19 @@ import {
   cloudAccount,
   deleteCloudCanvas,
   listCloudCanvases,
+  CloudDeleted,
   pullCloudCanvas,
   pushCloudCanvas,
   type CloudAccount,
   type CloudScene,
 } from "./cloud";
 import { mergeElements, sceneSignature } from "./merge";
+import { SHARES_CHANGED, allOwnedShares, mergeOwnedShares } from "./ownership";
 import { CLASS_BOARDS_CHANGED, classBoardRecords, mergeClassBoardRecords } from "./classBoard";
 import { ROOMS_CHANGED, allRoomRecords, mergeRoomRecords, type RoomMeta } from "./recentRooms";
 import {
   addBoard,
+  deleteBoard,
   getBoard,
   listBoards,
   readBoardScene,
@@ -99,6 +102,7 @@ export class CloudSync {
   constructor(private readonly host: CloudHost) {
     window.addEventListener(ROOMS_CHANGED, () => this.roomsChanged());
     window.addEventListener(CLASS_BOARDS_CHANGED, () => this.roomsChanged());
+    window.addEventListener(SHARES_CHANGED, () => this.roomsChanged());
     // Back online after a failure: try at once rather than wait for the timer.
     window.addEventListener("online", () => {
       if (this.failed.size) void this.retry();
@@ -199,8 +203,9 @@ export class CloudSync {
       return;
     }
     let remote;
+    let deleted: string[];
     try {
-      remote = await listCloudCanvases(account);
+      ({ canvases: remote, deleted } = await listCloudCanvases(account));
       this.failed.delete(LIST);
     } catch (error) {
       this.fail(LIST, error);
@@ -227,8 +232,11 @@ export class CloudSync {
     // Anything never saved — or saved once and since deleted on another
     // device — goes up. Re-uploading rather than deleting here: a canvas that
     // vanished from the list is far more often a sync hiccup than a wish.
+    // One on the server's list of deletions is a wish, and stays deleted.
     for (const board of listBoards()) {
-      if (!board.remote && !seen.has(board.id)) {
+      if (deleted.includes(board.id)) {
+        this.keepHereOnly(board.id);
+      } else if (!board.remote && !seen.has(board.id)) {
         setBoardLink(board.id, { cloudSynced: 0 });
         await this.push(board.id, true);
       }
@@ -282,11 +290,12 @@ export class CloudSync {
       // The same record carries the class boards this account made or
       // opened, with their owner keys: the owner on one device is the owner
       // on all of them. The record is encrypted like every canvas.
-      type RoomsRecord = CloudScene & { rooms?: RoomMeta[]; classBoards?: unknown };
+      type RoomsRecord = CloudScene & { rooms?: RoomMeta[]; classBoards?: unknown; shares?: unknown };
       const absorb = (pulled: { scene: CloudScene; updated: number }): void => {
         const scene = pulled.scene as RoomsRecord;
         const rooms = mergeRoomRecords(scene.rooms ?? []);
         const boards = mergeClassBoardRecords(scene.classBoards);
+        mergeOwnedShares(scene.shares);
         if (rooms || boards) this.host.onCloudChanged();
         this.setRoomsSynced(pulled.updated);
       };
@@ -294,10 +303,10 @@ export class CloudSync {
         const pulled = await pullCloudCanvas(account, ROOMS_RECORD);
         if (pulled) absorb(pulled);
       }
-      const snapshot = () => ({ rooms: allRoomRecords(), classBoards: classBoardRecords() });
+      const snapshot = () => ({ rooms: allRoomRecords(), classBoards: classBoardRecords(), shares: allOwnedShares() });
       const signature = JSON.stringify(snapshot());
       const current = snapshot();
-      if ((!current.rooms.length && !current.classBoards.length) || signature === this.roomsSignature) return;
+      if ((!current.rooms.length && !current.classBoards.length && !current.shares.length) || signature === this.roomsSignature) return;
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           const updated = await pushCloudCanvas(
@@ -351,7 +360,7 @@ export class CloudSync {
     }
     // Cheap enough to ask every time: one small list request.
     try {
-      const remote = (await listCloudCanvases(this.account)).find((canvas) => canvas.id === boardId);
+      const remote = (await listCloudCanvases(this.account)).canvases.find((canvas) => canvas.id === boardId);
       if (remote && remote.updated > (getBoard(boardId)?.cloudSynced ?? 0)) await this.pull(boardId);
     } catch {
       // Offline: the local copy is what there is.
@@ -382,6 +391,17 @@ export class CloudSync {
     } catch (error) {
       this.fail(`delete:${boardId}`, error);
     }
+  }
+
+  /**
+   * Deleted from the account on another device. The copy here is left alone —
+   * it may hold work the other device never saw — but no longer goes up.
+   */
+  private keepHereOnly(boardId: string): void {
+    this.failed.delete(boardId);
+    // Only a listing, never downloaded: nothing here to keep.
+    if (getBoard(boardId)?.remote && boardId !== this.host.currentBoardId()) deleteBoard(boardId);
+    else setBoardLink(boardId, { cloudDeleted: true, cloudSynced: undefined, cloudSignature: undefined, remote: undefined });
   }
 
   private sceneOf(boardId: string): CloudPayload {
@@ -468,7 +488,7 @@ export class CloudSync {
     }
     // A placeholder has nothing local yet; saving it would blank the cloud
     // copy. A board deleted meanwhile has nothing left to save either.
-    if (!board || board.remote) {
+    if (!board || board.remote || board.cloudDeleted) {
       if (this.failed.delete(boardId)) this.refresh();
       return;
     }
@@ -507,6 +527,10 @@ export class CloudSync {
           this.failed.delete(boardId);
           return;
         } catch (error) {
+          if (error instanceof CloudDeleted) {
+            this.keepHereOnly(boardId);
+            return;
+          }
           if (!(error instanceof CloudConflict)) throw error;
           // Another device saved first: take its work, then save the union.
           await this.pull(boardId);

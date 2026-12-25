@@ -1,6 +1,7 @@
 /** Modal dialogs: keyboard help, image export, and confirmation. */
 
 import type { App } from "../app";
+import { t } from "../i18n";
 import { button, h } from "./dom";
 import { iconEl } from "./icons";
 
@@ -220,11 +221,11 @@ export function openConfirmDialog(
     h("button", {
       class: "secondary-btn",
       type: "button",
-      text: "Cancel",
+      text: t("Cancel"),
       onclick: () => backdrop.remove(),
     }),
     h("button", {
-      class: "primary-btn",
+      class: "primary-btn confirm-btn",
       type: "button",
       text: confirmLabel,
       onclick: () => {

@@ -16,35 +16,43 @@
  */
 
 import type { AppState, AxElement, BinaryFiles } from "../types";
-import { encryptBytes, decryptBytes, fromBase64Url, generateKeyBytes, importAesKey, toBase64Url } from "./crypto";
+import { encryptBytes, decryptBytes, fromBase64Url, generateKeyBytes, importAesKey, newOwnerKey, ownerProof, toBase64Url } from "./crypto";
 import { parseScene, serializeScene, type ParsedScene } from "./export";
 
 export const API_BASE: string = import.meta.env.VITE_SHARE_API ?? "";
 
 const HASH_PATTERN = /^#share=([A-Za-z0-9]+),([A-Za-z0-9_-]+)$/;
 
+export interface ShareLink {
+  id: string;
+  url: string;
+  /** Deletes the drawing from the server. null if the server recorded no owner. */
+  owner: string | null;
+}
+
 /** Encrypts the scene, uploads it, and returns the full share URL. */
 export async function createShareLink(
   elements: readonly AxElement[],
   files: BinaryFiles,
   state: AppState,
-): Promise<string> {
+): Promise<ShareLink> {
   const json = serializeScene(elements, files, state);
 
   const keyBytes = generateKeyBytes();
   const key = await importAesKey(keyBytes, ["encrypt"]);
   const body = await encryptBytes(key, new TextEncoder().encode(json));
 
+  const ownerKey = newOwnerKey();
   const response = await fetch(`${API_BASE}/api/scenes`, {
     method: "POST",
-    headers: { "content-type": "application/octet-stream" },
+    headers: { "content-type": "application/octet-stream", "x-owner-proof": await ownerProof(ownerKey) },
     body,
   });
   if (!response.ok) {
     throw new Error(response.status === 413 ? "Scene is too large to share" : "Sharing failed — is the share server deployed?");
   }
-  const { id } = (await response.json()) as { id: string };
-  return `${location.origin}${location.pathname}#share=${id},${toBase64Url(keyBytes)}`;
+  const { id, owned } = (await response.json()) as { id: string; owned?: boolean };
+  return { id, url: `${location.origin}${location.pathname}#share=${id},${toBase64Url(keyBytes)}`, owner: owned ? ownerKey : null };
 }
 
 /** The share id in the address bar, if the page was opened through a share link. */
