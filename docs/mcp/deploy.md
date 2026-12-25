@@ -52,7 +52,7 @@ npx @modelcontextprotocol/inspector@2 --cli https://axdraw-mcp.<계정>.workers.
 | 서버 로그 | 링크, 키, 그림 내용 없음 |
 | 기존 `axdraw` Worker | 배포 전과 같음 |
 
-아직 확인하지 않은 것: ChatGPT와 Codex, claude.ai에서 직접 말로 시켜 보기.
+claude.ai에는 커넥터로 등록해 동작을 확인했습니다. ChatGPT와 Codex에서의 확인은 아직 기록하지 않았습니다.
 
 ## 3. 공개 주소
 
