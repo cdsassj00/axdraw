@@ -2,7 +2,7 @@
 
 import type { AxElement, FontFamily, Point } from "../../../src/types";
 import { INK, INK_SOFT, paintFor, PAPER, readableOn, type Hue, type Paint, type ThemeName } from "./colors";
-import { bend } from "./connect";
+import { bend, HEAD, headAreas } from "./connect";
 import { ToolError } from "./errors";
 import { layeredLayout } from "./layered";
 import { Router, type Box, type Flow } from "./route";
@@ -252,6 +252,8 @@ function drawNode(sketch: Sketch, visual: Visual, settings: Settings, look: Look
 interface Wire {
   edge: DiagramEdge;
   points: Point[];
+  /** Where its arrowheads are drawn. */
+  heads: Region[];
 }
 
 const EDGE_COLOR = "#495057";
@@ -299,7 +301,9 @@ function drawConnectors(
     sketch.bind(arrow, from.element!, to.element!, points !== null);
     if (settings.connectors === "curve") bend(arrow);
     drawn.set(edge, arrow);
-    wires.push({ edge, points: arrow.points.map(([x, y]) => ({ x: arrow.x + x, y: arrow.y + y })) });
+    const path = arrow.points.map(([x, y]) => ({ x: arrow.x + x, y: arrow.y + y }));
+    const areas = headAreas(path, heads.start, heads.end, arrow.strokeWidth);
+    wires.push({ edge, points: path, heads: areas.map(({ x1, y1, x2, y2 }) => ({ x: x1, y: y1, width: x2 - x1, height: y2 - y1 })) });
   }
   if (blocked) sketch.warnings.push(`${blocked} connector(s) found no clear way around the shapes and run straight.`);
   drawTags(sketch, visuals, wires, settings, blocks);
@@ -342,13 +346,16 @@ function drawTags(sketch: Sketch, visuals: ReadonlyMap<string, Visual>, wires: r
       const q = wire.points[i];
       const length = Math.hypot(q.x - p.x, q.y - p.y);
       const extent = Math.abs(q.x - p.x) >= Math.abs(q.y - p.y) ? size.width : size.height;
-      for (const t of [0.5, 0.3, 0.7, Math.min(0.5, (extent / 2 + 12) / Math.max(length, 1))]) {
+      const near = (room: number) => Math.min(0.5, (extent / 2 + room) / Math.max(length, 1));
+      for (const t of [0.5, 0.3, 0.7, near(12), near(HEAD + 12), 1 - near(HEAD + 12)]) {
         const at = { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
         const region = { x: at.x - size.width / 2 - 8, y: at.y - size.height / 2 - 8, width: size.width + 16, height: size.height + 16 };
         let cost = (walked + length * t) * 0.15 + Math.abs(walked + length * t - total / 2) * 0.1;
         cost += Math.max(0, extent + 34 - length) * 4;
         for (const other of taken) cost += overlapArea(region, other) > 0 ? 1500 + overlapArea(region, other) : 0;
+        const tag = { x: at.x - size.width / 2, y: at.y - size.height / 2, ...size };
         for (const other of wires) {
+          for (const head of other.heads) cost += (overlapArea(tag, head) / (head.width * head.height)) * 1200;
           if (other === wire) continue;
           for (let k = 1; k < other.points.length; k++) if (segmentHits(other.points[k - 1], other.points[k], region)) cost += 260;
         }
@@ -384,7 +391,14 @@ function drawTitle(sketch: Sketch, spec: DiagramSpec, settings: Settings, left: 
 function labelRoom(edges: readonly DiagramEdge[], settings: Settings, across: boolean): number {
   const look: TextLook = { fontSize: Math.max(12, Math.round(settings.size * 0.75)), fontFamily: settings.font, fontWeight: 500 };
   const sizes = edges.filter((edge) => edge.label?.trim()).map((edge) => tagSize(edge.label!, look));
-  return Math.max(0, ...sizes.map((size) => (across ? size.width : size.height)));
+  // A second arrowhead needs its own room beside the words.
+  const second = edges.some((edge) => edge.label?.trim() && edge.arrows === "both") ? HEAD : 0;
+  return Math.max(0, ...sizes.map((size) => (across ? size.width : size.height) + second));
+}
+
+/** A gap that follows the chosen spacing, except that words and arrowheads never get smaller. */
+function gapFor(base: number, words: number, settings: Settings): number {
+  return Math.round(base * settings.scale + words * Math.max(1, settings.scale));
 }
 
 function flowchart(sketch: Sketch, spec: DiagramSpec, nodes: DiagramNode[], edges: DiagramEdge[], settings: Settings): void {
@@ -397,7 +411,7 @@ function flowchart(sketch: Sketch, spec: DiagramSpec, nodes: DiagramNode[], edge
   const tags = labelRoom(edges, settings, direction === "right");
   const placed = layeredLayout(visuals.map((v) => ({ id: v.node.id, width: v.width, height: v.height })), edges, {
     direction,
-    layerGap: Math.round((62 + (tags ? tags + (direction === "right" ? 10 : 4) : 0)) * settings.scale),
+    layerGap: gapFor(62, tags ? tags + (direction === "right" ? 10 : 4) : 0, settings),
     nodeGap: Math.round((direction === "down" ? 64 : 48) * settings.scale),
   });
   for (const visual of visuals) Object.assign(visual, placed.get(visual.node.id));
@@ -444,9 +458,10 @@ function architecture(sketch: Sketch, spec: DiagramSpec, nodes: DiagramNode[], e
     const links = edges.filter((edge) => blockOf.get(edge.from) === zone.id && blockOf.get(edge.to) === zone.id);
     let at: Map<string, Point>;
     if (links.length) {
+      const tags = labelRoom(links, settings, direction === "down");
       at = layeredLayout(inside.map((v) => ({ id: v.node.id, width: v.width, height: v.height })), links, {
         direction: direction === "down" ? "right" : "down",
-        layerGap: Math.round((48 + (labelRoom(links, settings, direction === "down") ? labelRoom(links, settings, direction === "down") + 16 : 0)) * settings.scale),
+        layerGap: gapFor(48, tags ? tags + 16 : 0, settings),
         nodeGap: Math.round(30 * settings.scale),
       });
     } else {
@@ -485,7 +500,7 @@ function architecture(sketch: Sketch, spec: DiagramSpec, nodes: DiagramNode[], e
         return { id, width: zone?.width ?? visual!.width, height: zone?.height ?? visual!.height };
       }),
       links,
-      { direction, layerGap: Math.round((70 + (tags ? tags + 8 : 0)) * settings.scale), nodeGap: Math.round(56 * settings.scale) },
+      { direction, layerGap: gapFor(70, tags ? tags + 8 : 0, settings), nodeGap: Math.round(56 * settings.scale) },
     );
   };
   const spread = (blocks: Map<string, Point>) => {
@@ -582,7 +597,7 @@ function process(sketch: Sketch, spec: DiagramSpec, nodes: DiagramNode[], edges:
     const tags = labelRoom(edges, settings, direction === "right");
     const placed = layeredLayout(visuals.map((v) => ({ id: v.node.id, width: v.width, height: v.height })), edges, {
       direction,
-      layerGap: Math.round((64 + (tags ? tags + 10 : 0)) * settings.scale),
+      layerGap: gapFor(64, tags ? tags + 10 : 0, settings),
       nodeGap: Math.round(60 * settings.scale),
     });
     for (const visual of visuals) Object.assign(visual, placed.get(visual.node.id));
@@ -594,8 +609,8 @@ function process(sketch: Sketch, spec: DiagramSpec, nodes: DiagramNode[], edges:
   const width = Math.max(...visuals.map((visual) => visual.width));
   const down = spec.direction === "down";
   const tags = labelRoom(edges, settings, !down);
-  const gapX = Math.round((58 + (tags && !down ? tags + 6 : 0)) * settings.scale);
-  const gapY = Math.round((66 + (tags ? 28 : 0)) * settings.scale);
+  const gapX = gapFor(58, tags && !down ? tags + 6 : 0, settings);
+  const gapY = gapFor(66, tags ? (down ? tags : 28) : 0, settings);
   // One row while it stays readable on a screen; longer ones snake, so the
   // next step is always right beside or right below.
   const perRow = down ? 1 : count <= 5 ? count : Math.ceil(count / Math.ceil(count / 4));

@@ -118,6 +118,40 @@ test("a connector that goes around keeps off the ones already there", () => {
   assert.ok(tag.x + tag.width <= q.x - 30 || tag.width > q.x - p.x - 40, `tag ends at ${tag.x + tag.width}, head starts at ${q.x - 34}`);
 });
 
+/** Labels that hide an arrowhead of their own connector. */
+function hiddenHeads(sketch, spec) {
+  const ids = keyed(sketch);
+  const byId = new Map(sketch.elements.map((element) => [element.id, element]));
+  const hidden = [];
+  for (const edge of spec.edges.filter((edge) => edge.label)) {
+    const arrow = byId.get(ids.get(`${edge.from}->${edge.to}`).id);
+    const text = sketch.elements.find((element) => element.type === "text" && element.originalText === edge.label);
+    const tag = byId.get(text.containerId);
+    const path = arrow.points.map(([x, y]) => [arrow.x + x, arrow.y + y]);
+    const ends = [[arrow.startArrowhead, path[0], path[1]], [arrow.endArrowhead, path.at(-1), path.at(-2)]];
+    for (const [kind, tip, before] of ends) {
+      if (kind === "none") continue;
+      const length = Math.hypot(before[0] - tip[0], before[1] - tip[1]);
+      const size = Math.min(length / 2, 30 + arrow.strokeWidth * 2);
+      const back = tip.map((value, i) => value + ((before[i] - value) / length) * size);
+      const head = { x: Math.min(tip[0], back[0]), y: Math.min(tip[1], back[1]), width: Math.abs(tip[0] - back[0]), height: Math.abs(tip[1] - back[1]) };
+      if (overlap(tag, head)) hidden.push(`${edge.label} ${kind === arrow.startArrowhead && tip === path[0] ? "start" : "end"}`);
+    }
+  }
+  return hidden;
+}
+
+test("labels leave both arrowheads of a two-way connector free", () => {
+  const nodes = ["사용자", "브라우저 UI", "에이전트 루프", "LLM", "MCP 도구", "격리 실행환경", "데이터 저장소"].map((label, i) => ({ id: `n${i}`, label }));
+  const edges = [[0, 1, "요청·응답"], [1, 2, "입력 전달"], [2, 3, "추론"], [2, 4, "도구 호출"], [2, 5, "코드 실행"], [4, 6, "조회·저장"]].map(([from, to, label]) => ({ from: `n${from}`, to: `n${to}`, label, arrows: "both" }));
+  for (const kind of ["flowchart", "architecture"]) for (const direction of ["down", "right"]) for (const spacing of ["compact", "normal", "wide"]) {
+    const spec = { kind, direction, nodes, edges, style: { spacing } };
+    const sketch = draw(spec);
+    sound(sketch, spec, `${kind} ${direction} ${spacing}`);
+    assert.deepEqual(hiddenHeads(sketch, spec), [], `${kind} ${direction} ${spacing}`);
+  }
+});
+
 const WORDS = ["접수", "승인 요청 확인", "데이터 정합성 검증 및 보정", "Review", "Kubernetes ingress controller", "고객센터", "A", "초장문라벨이띄어쓰기없이계속이어지는경우를확인합니다", "로그", "결제 게이트웨이 연동 상태 점검과 알림"];
 function random(seed) {
   let state = seed * 2654435761 % 4294967296;
@@ -161,6 +195,8 @@ function randomDiagram(seed) {
 test("240 random diagrams stay sound", () => {
   let through = 0;
   let slowest = 0;
+  let labels = 0;
+  let hidden = 0;
   for (let seed = 0; seed < 240; seed++) {
     const spec = randomDiagram(seed);
     const start = performance.now();
@@ -169,7 +205,13 @@ test("240 random diagrams stay sound", () => {
     const hits = sound(sketch, spec, `seed ${seed} (${spec.kind})`, { crossings: 3 });
     if (hits) console.log(`    seed ${seed} ${spec.kind} ${spec.nodes.length}: ${hits}`);
     through += hits;
+    if (!spec.edges) continue;
+    const twoWay = { ...spec, edges: spec.edges.map((edge, i) => ({ ...edge, arrows: "both", ...(edge.label ? { label: `${edge.label} ${i}` } : {}) })) };
+    labels += twoWay.edges.filter((edge) => edge.label).length;
+    hidden += hiddenHeads(draw(twoWay), twoWay).length;
   }
+  console.log(`    arrowheads hidden: ${hidden} by ${labels} labels`);
+  assert.ok(hidden <= labels * 0.01, `${hidden} arrowheads hidden by ${labels} labels`);
   console.log(`    connectors through nodes: ${through}, slowest ${slowest.toFixed(0)} ms`);
   assert.ok(through <= 12, `${through} connectors run through nodes`);
 });

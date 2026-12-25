@@ -5,7 +5,7 @@ import { getElementBounds, normalizePoints } from "../../../src/element/bounds";
 import { isBindableElement } from "../../../src/element/binding";
 import { getContainerTextWidth } from "../../../src/element/text";
 import { readableOn } from "./colors";
-import { bend } from "./connect";
+import { bend, headAreas } from "./connect";
 import { ToolError } from "./errors";
 import { isConnector, pathOf, pointAlong } from "./inspect";
 import { LIMITS } from "./limits";
@@ -291,15 +291,7 @@ function connect(sketch: Sketch, joined: readonly { spec: ElementSpec; index: nu
  */
 function captionSpot(line: Linear, size: { width: number; height: number }, around: readonly Bounds[]): Point {
   const path = pathOf(line);
-  const head = 34 + line.strokeWidth;
-  const heads: Bounds[] = [];
-  for (const [kind, tip, before] of [[line.startArrowhead, path[0], path[1]], [line.endArrowhead, path[path.length - 1], path[path.length - 2]]] as const) {
-    if (kind === "none" || !kind) continue;
-    const length = Math.hypot(before.x - tip.x, before.y - tip.y) || 1;
-    const reach = Math.min(length / 2, head);
-    const back = { x: tip.x + ((before.x - tip.x) / length) * reach, y: tip.y + ((before.y - tip.y) / length) * reach };
-    heads.push({ x1: Math.min(tip.x, back.x) - 6, y1: Math.min(tip.y, back.y) - 6, x2: Math.max(tip.x, back.x) + 6, y2: Math.max(tip.y, back.y) + 6 });
-  }
+  const heads = headAreas(path, line.startArrowhead, line.endArrowhead, line.strokeWidth);
   const shared = (b: Bounds, x: number, y: number, slack: number) =>
     Math.max(0, Math.min(b.x2, x + size.width / 2 + slack) - Math.max(b.x1, x - size.width / 2 - slack)) *
     Math.max(0, Math.min(b.y2, y + size.height / 2 + slack) - Math.max(b.y1, y - size.height / 2 - slack));
