@@ -8,6 +8,7 @@ main = "src/worker.ts"
 compatibility_date = "2026-08-01"
 workers_dev = true
 preview_urls = false
+keep_vars = true
 
 # Uncomment at launch, once the name is decided. Cloudflare then creates the
 # DNS record and certificate.
@@ -23,10 +24,11 @@ service = "axdraw"
 
 [vars]
 SITE_ORIGIN = "https://axdraw.org"
-# Shown on /privacy, /terms and /support. Must be set before launch.
-SUPPORT_EMAIL = ""
-# "final" removes the draft banner from those pages, after they are approved.
-LEGAL_STATUS = "draft"
+# Two more are set in the Cloudflare dashboard, not here:
+#   SUPPORT_EMAIL  shown on /privacy, /terms and /support
+#   LEGAL_STATUS   "final" removes those pages' draft banner, once approved
+# Writing them here would replace the approved values on the next deploy;
+# keep_vars (at the top) is what leaves them alone.
 
 # OPENAI_APPS_CHALLENGE is set only when OpenAI has issued a token:
 #   npx wrangler secret put OPENAI_APPS_CHALLENGE

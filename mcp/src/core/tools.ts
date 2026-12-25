@@ -33,6 +33,8 @@ export interface Outcome {
   objects: DrawnObject[];
   warnings: string[];
   undo?: UndoStep[];
+  /** Opens the site's own confirmation. Told to the user in words only: the published result schema has no such field. */
+  delete_url?: string;
 }
 
 export interface Drawing {
@@ -112,24 +114,28 @@ export class AxDraw {
     return formatSceneLink(this.backend.siteOrigin, link);
   }
 
-  private async publish(elements: AxElement[], files: BinaryFiles, type: "copy" | "live", background: string | null): Promise<string> {
+  private async publish(elements: AxElement[], files: BinaryFiles, type: "copy" | "live", background: string | null): Promise<Pick<Outcome, "url" | "delete_url">> {
     if (type === "copy") {
-      const share = await saveShare(this.backend, { elements, files, background });
-      return this.link({ kind: "share", ...share });
+      const { ownerKey, ...share } = await saveShare(this.backend, { elements, files, background });
+      return { url: this.link({ kind: "share", ...share }), ...this.deletion("share", share.id, ownerKey) };
     }
     const key = generateKeyBytes();
     const link: SceneLink = { kind: "room", id: randomId(), key, keyText: toBase64Url(key) };
-    await createRoom(this.backend, link, elements, files);
-    return this.link(link);
+    const ownerKey = await createRoom(this.backend, link, elements, files);
+    return { url: this.link(link), ...this.deletion("room", link.id, ownerKey) };
+  }
+
+  private deletion(kind: SceneLink["kind"], id: string, ownerKey: string | null): Pick<Outcome, "delete_url"> {
+    return ownerKey ? { delete_url: `${this.backend.siteOrigin}/#delete=${kind},${id},${ownerKey}` } : {};
   }
 
   async create(input: Drawing & { background?: string | undefined; link_type?: "copy" | "live" | undefined }): Promise<Outcome> {
     need(input);
     const type = input.link_type ?? "copy";
     const sketch = draw(input, randomIdSource(), [], { background: input.background ?? CANVAS });
-    const url = await this.publish(sketch.elements, {}, type, input.background ?? null);
+    const links = await this.publish(sketch.elements, {}, type, input.background ?? null);
     if (type === "live" && input.background) sketch.warnings.push("A live canvas has no shared background colour, so background was not applied.");
-    return { status: "created", url, link_type: type, objects: sketch.objects, warnings: sketch.warnings };
+    return { status: "created", ...links, link_type: type, objects: sketch.objects, warnings: sketch.warnings };
   }
 
   async drawLive(input: Drawing & { room_url: string; position?: At | undefined; show_to_everyone?: boolean | undefined; request_id?: string | undefined }): Promise<Outcome> {
@@ -226,8 +232,8 @@ export class AxDraw {
     }
     if (!elements.length) throw new ToolError("INVALID_INPUT", "The copy would be empty.");
     const type = input.link_type ?? "copy";
-    const url = await this.publish(elements, source.files, type, input.background ?? source.background);
-    return { status: "created", url, link_type: type, objects, warnings };
+    const links = await this.publish(elements, source.files, type, input.background ?? source.background);
+    return { status: "created", ...links, link_type: type, objects, warnings };
   }
 
   async updateLive(input: { room_url: string; updates?: UpdateSpec[] | undefined; restore_ids?: string[] | undefined }): Promise<Outcome> {

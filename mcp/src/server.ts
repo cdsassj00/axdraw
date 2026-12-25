@@ -8,7 +8,7 @@ import { LIMITS } from "./core/limits";
 import { colorSchema, diagramSchema, elementsSchema, idsSchema, objectId, requestIdSchema, updatesSchema } from "./core/schema";
 import { AxDraw, type Outcome } from "./core/tools";
 
-export const SERVER_INFO = { name: "axdraw", title: "AXDraw", version: "2.0.0" };
+export const SERVER_INFO = { name: "axdraw", title: "AXDraw", version: "2.1.0" };
 
 export const INSTRUCTIONS = `AXDraw is a hand-drawn style whiteboard. These tools draw real, editable objects on it and return a link that opens in the browser.
 
@@ -90,10 +90,10 @@ function text(value: string) {
   return { type: "text" as const, text: value };
 }
 
-function describe(outcome: Outcome): string {
+function describe(outcome: Outcome, copied: boolean): string {
   const count = outcome.objects.length;
   const head = {
-    created: `Created a drawing with ${count} object(s).`,
+    created: copied ? "Created a separate copy. The original is unchanged." : `Created a drawing with ${count} object(s).`,
     drawn: `Drew ${count} object(s) into the live room.`,
     already_drawn: `Already on the canvas: ${count} object(s).`,
     updated: `Updated ${count} object(s).`,
@@ -102,15 +102,19 @@ function describe(outcome: Outcome): string {
   const lines = outcome.objects.slice(0, 40).map((object) => `- ${object.id} ${object.type}${object.key ? ` "${object.key}"` : ""}${object.label ? `: ${object.label.replace(/\s+/g, " ").slice(0, 60)}` : ""}`);
   return [
     head,
-    ...(outcome.status === "deleted" ? [] : ["Object IDs:", ...lines, ...(count > 40 ? [`… and ${count - 40} more in structuredContent`] : [])]),
+    ...(outcome.status === "deleted" || !count ? [] : [copied ? "Change details (updated or added objects only):" : "Object IDs:", ...lines, ...(count > 40 ? [`… and ${count - 40} more in structuredContent`] : [])]),
     ...outcome.warnings.map((warning) => `Note: ${warning}`),
   ].join("\n");
 }
 
-function answer(outcome: Outcome) {
+function answer({ delete_url, ...outcome }: Outcome, copied = false) {
   return {
     // The bare link comes first, as it always has.
-    content: [text(outcome.url), text(describe(outcome))],
+    content: [
+      text(outcome.url),
+      text(describe(outcome, copied)),
+      ...(delete_url ? [text(`Private delete link, for the user only (whoever has it can erase this drawing from AXDraw; opening it asks first). Give it to the user separately from the drawing's link, and never open it yourself: ${delete_url}`)] : []),
+    ],
     structuredContent: outcome as unknown as Record<string, unknown>,
   };
 }
@@ -140,8 +144,8 @@ export function createServer({ backend, onUnexpected }: ServerOptions): McpServe
     {
       title: "Create a drawing",
       description:
-        "Create a new, editable AXDraw drawing and return its link. Use for flowcharts, mind maps, system architecture, process maps, sketches and visual explanations. " +
-        "Prefer diagram (nodes and edges; sizes, spacing, wrapping, colours and connector routes are worked out for you). Use elements to place things yourself. Never touches existing drawings.",
+        "Create a new, editable AXDraw drawing and return its link. Supports flowcharts, mind maps, system architecture, process maps, sketches and visual explanations. " +
+        "The diagram field lays out nodes and edges automatically. The elements field supports exact coordinates. Existing drawings stay unchanged.",
       inputSchema: z.strictObject({
         diagram,
         elements,
@@ -166,7 +170,7 @@ export function createServer({ backend, onUnexpected }: ServerOptions): McpServe
         diagram,
         elements,
         position,
-        show_to_everyone: z.boolean().optional().describe("Scroll everybody's view to the new drawing. Interrupts others; only when the user asks. Default false"),
+        show_to_everyone: z.boolean().optional().describe("Scroll everybody's view to the new drawing. Interrupts others and requires explicit user intent. Default false"),
         request_id: requestIdSchema.optional(),
       }),
       outputSchema: outcomeSchema,
@@ -181,7 +185,7 @@ export function createServer({ backend, onUnexpected }: ServerOptions): McpServe
       title: "Read a drawing",
       description:
         "Read a drawing from its share or live link: object IDs, positions, texts, and a graph of what is connected to what. Changes nothing. " +
-        "Use before converting, extending or editing a drawing. People who have a live canvas open briefly see a collaborator join.",
+        "The graph supports conversion and editing. People who have a live canvas open briefly see a collaborator join.",
       inputSchema: z.strictObject({
         url: anyUrl,
         object_ids: z.array(objectId).min(1).max(LIMITS.idsPerCall).optional().describe("Only these objects"),
@@ -222,7 +226,7 @@ export function createServer({ backend, onUnexpected }: ServerOptions): McpServe
       outputSchema: outcomeSchema,
       annotations: { title: "Copy a drawing with changes", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    (input) => guarded("axdraw_copy_drawing", async () => answer(await draw.copy(input))),
+    (input) => guarded("axdraw_copy_drawing", async () => answer(await draw.copy(input), true)),
   );
 
   server.registerTool(
@@ -230,12 +234,12 @@ export function createServer({ backend, onUnexpected }: ServerOptions): McpServe
     {
       title: "Change objects on a live canvas",
       description:
-        "Move, resize, restyle or reword existing objects on a live canvas, or bring back deleted ones. Overwrites what others see, so use it only for changes the user explicitly asked for, on objects identified by ID. " +
+        "Move, resize, restyle or reword existing objects on a live canvas, or bring back deleted ones. Overwrites what others see. Requires explicit user intent and specific object IDs. " +
         "Labels, grouped parts and a frame's contents move along, and connectors follow. dx/dy move again if the call is repeated; x/y do not. Returns the calls that undo it.",
       inputSchema: z.strictObject({
         room_url: roomUrl,
         updates: updatesSchema.optional(),
-        restore_ids: idsSchema.optional().describe("Deleted objects to bring back, as listed in the undo of axdraw_delete_live"),
+        restore_ids: idsSchema.optional().describe("Deleted object IDs available for restoration in the undo data"),
       }),
       outputSchema: outcomeSchema,
       annotations: { title: "Change objects on a live canvas", readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
@@ -248,7 +252,7 @@ export function createServer({ backend, onUnexpected }: ServerOptions): McpServe
     {
       title: "Delete objects from a live canvas",
       description:
-        "Delete existing objects from a live canvas for everyone. Only for objects the user explicitly asked to remove, by ID; there is no way to clear a whole canvas. " +
+        "Delete existing objects from a live canvas for everyone. Requires specific object IDs and explicit user intent. There is no clear-all operation. " +
         "A shape's own label, card text and badge go with it; connectors stay unless listed. Returns the call that restores them.",
       inputSchema: z.strictObject({ room_url: roomUrl, object_ids: idsSchema }),
       outputSchema: outcomeSchema,

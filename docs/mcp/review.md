@@ -1,6 +1,6 @@
 # 심사 자료 (초안)
 
-OpenAI에 올릴 묶음은 [`mcp/plugin/`](../../mcp/plugin)에 있습니다. 심사 사례의 원문도 그 안의 `plugin.json`에 있으며, 이 문서는 근거와 데모 순서를 설명합니다. **아직 제출하지 않았습니다.**
+OpenAI에 올릴 묶음은 [`mcp/plugin/`](../../mcp/plugin)에 있습니다. 심사 사례의 원문도 그 안의 `plugin.json`에 있으며, 이 문서는 근거와 데모 순서를 설명합니다. 2.0.1이 심사에서 승인되었습니다(대표 확인). 승인된 도구 정의는 `mcp/test/approved-tools.json`에 있고, 한 글자라도 달라지면 `protocol` 테스트가 실패합니다.
 
 ## 도구별 권한 표시와 근거
 
@@ -55,7 +55,7 @@ MCP Worker가 `/privacy`, `/terms`, `/support`를 한국어와 영어로 제공�
 
 ## 제출 전에 채울 것
 
-- [ ] 문의 이메일 (`mcp/wrangler.toml`의 `SUPPORT_EMAIL`)
+- [ ] 문의 이메일 (Cloudflare의 `SUPPORT_EMAIL`)
 - [ ] 정책 페이지 승인 (`LEGAL_STATUS = "final"`)
 - [ ] OpenAI 개인 또는 사업자 확인. 게시자 이름은 확인된 이름으로 표시되므로 `developerName`을 여기에 맞춥니다.
 - [ ] 데모 영상 주소 (`review.demo_recording_url`)

@@ -35,6 +35,8 @@ export async function launch() {
         if (message.type() !== "error" || /fonts\.|jsdelivr|googletagmanager|favicon/.test(url)) return;
         // Not there yet, by design: a new room, and cloud storage in a test site.
         if (/\/api\/(rooms\/[A-Za-z0-9]+\/scene|cloud|account)/.test(url)) return;
+        // A deleted room refuses the connection; that is what the test wants.
+        if (page.expectGone && /\/api\/(rooms|scenes)\//.test(`${url} ${message.text()}`)) return;
         errors.push(`${message.text()} ${new URL(url || "http://x").pathname}`);
       });
       return page;

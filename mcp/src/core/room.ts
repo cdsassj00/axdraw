@@ -8,7 +8,7 @@
  */
 
 import { randomId } from "../../../src/utils/random";
-import { decryptJson, encryptJson, importAesKey } from "../../../src/scene/crypto";
+import { decryptJson, encryptJson, importAesKey, newOwnerKey, ownerProof } from "../../../src/scene/crypto";
 import { isNewer, mergeElements } from "../../../src/scene/merge";
 import type { AxElement, BinaryFiles, Bounds } from "../../../src/types";
 import { call, checkCount, readLimited, type Backend, type Relay } from "./backend";
@@ -102,6 +102,7 @@ export class Room {
       await response.body?.cancel();
       return;
     }
+    if (response.status === 410) throw gone();
     if (!response.ok) throw new ToolError("UNAVAILABLE", "The room could not be loaded. Try again in a moment.");
     const body = await readLimited(response);
     let payload: Payload;
@@ -217,6 +218,7 @@ export class Room {
         return true;
       }
       await response.body?.cancel();
+      if (response.status === 410) throw gone();
       if (response.status !== 409) throw new ToolError("UNAVAILABLE", "The room did not accept the change. Try again in a moment.");
       await pause(30 + Math.random() * 120 * attempt);
       await this.load();
@@ -249,8 +251,20 @@ function wrongKey(): ToolError {
   return new ToolError("WRONG_KEY", "The key in the link does not open this room. Ask for the current link: in AXDraw, open Live collaboration and copy it again.");
 }
 
-/** Fills a brand-new room, so its link works before anyone has opened it. */
-export async function createRoom(backend: Backend, link: SceneLink, elements: readonly AxElement[], files: BinaryFiles): Promise<void> {
+function gone(): ToolError {
+  return new ToolError("NOT_FOUND", "This room was deleted or closed on AXDraw. Nothing was drawn or saved.");
+}
+
+/**
+ * Fills a brand-new room, so its link works before anyone has opened it.
+ * Returns the key that deletes it, or null if the site recorded no owner.
+ */
+export async function createRoom(backend: Backend, link: SceneLink, elements: readonly AxElement[], files: BinaryFiles): Promise<string | null> {
+  const ownerKey = newOwnerKey();
+  // Before the first save: a room in use can no longer be claimed.
+  const claimed = await call(backend, `/api/rooms/${link.id}/owner`, { method: "POST", headers: { "x-owner-proof": await ownerProof(ownerKey) } });
+  // Its word, not its status: a site without this path may answer 200 with a page.
+  const { owned } = (await claimed.json().catch(() => ({}))) as { owned?: unknown };
   const body = await encryptJson(await importAesKey(link.key), { elements, files });
   const response = await call(backend, `/api/rooms/${link.id}/scene`, {
     method: "PUT",
@@ -259,4 +273,5 @@ export async function createRoom(backend: Backend, link: SceneLink, elements: re
   });
   await response.body?.cancel();
   if (!response.ok) throw new ToolError("UNAVAILABLE", "The new room could not be created. Try again in a moment.");
+  return owned === true ? ownerKey : null;
 }

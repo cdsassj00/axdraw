@@ -5,10 +5,12 @@ const suites = {
   unit: ["--test", "--test-reporter=spec", "test/unit/*.test.mjs"],
   protocol: ["test/protocol.mjs"],
   rooms: ["test/rooms.mjs"],
+  deletion: ["test/deletion.mjs"],
   inspector: ["test/inspector.mjs"],
   review: ["test/review.mjs"],
   "browser: shared drawings": ["test/browser-share.mjs"],
   "browser: live room": ["test/browser-live.mjs"],
+  "browser: deleting": ["test/browser-delete.mjs"],
 };
 const wanted = Object.entries(suites).filter(([name]) => !process.argv[2] || name.startsWith(process.argv[2]));
 const results = await Promise.all(

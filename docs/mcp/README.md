@@ -122,16 +122,18 @@ npm ci && npm run build && cd mcp && npm ci
 npm test
 ```
 
-`npm test`는 타입 검사 후 일곱 묶음을 동시에 실행합니다(30초 안팎). 사이트의 실제 Worker와 MCP Worker를 임시 저장소로 로컬에 띄우며 axdraw.org에는 접속하지 않습니다. Chromium 위치는 `PLAYWRIGHT_CHROMIUM`, 스크린샷을 저장할 폴더는 `SHOTS`로 지정합니다.
+`npm test`는 타입 검사 후 아홉 묶음을 동시에 실행합니다(1분 안팎). 사이트의 실제 Worker와 MCP Worker를 임시 저장소로 로컬에 띄우며 axdraw.org에는 접속하지 않습니다. Chromium 위치는 `PLAYWRIGHT_CHROMIUM`, 스크린샷을 저장할 폴더는 `SHOTS`로 지정합니다.
 
 | 묶음 | 확인하는 것 |
 |---|---|
 | `unit` | 배치(무작위 다이어그램 240개에서 도형을 관통하는 선 0개), 수정과 되돌리기, 링크 검사, 장애 상황, 심사 자료의 형식 |
 | `protocol` | 공식 SDK 클라이언트(신·구 규격), 원시 JSON-RPC 오류, 요청 제한, stdio |
 | `rooms` | 라이브 추가·수정·삭제·되돌리기, 잘못된 링크와 키, 동시 요청, 로그에 비밀이 없는지 |
+| `deletion` | 소유자만 삭제, R2·KV·이력·참여 코드가 모두 비는지, 삭제 전후로 몰린 저장, 운영자 절차, 계정 캔버스 |
 | `inspector` | 공식 MCP Inspector로 HTTP와 stdio 확인 |
 | `review` | 심사 사례 5개를 적힌 도구 그대로 실행 |
 | `browser: shared drawings` | 만든 링크를 실제 브라우저로 열어 모든 객체를 선택, 이동, 되돌리기 |
 | `browser: live room` | 사람이 그리는 중에 서버가 같은 방에 그리기 |
+| `browser: deleting` | 방을 지운 뒤 참여자, 오프라인이던 사람, 새로 온 사람, 다른 기기가 되살리지 못하는지 |
 
 `mcp/src`를 고치면 `npm run build`로 `mcp/build/stdio.mjs`를 다시 만들어 함께 커밋해야 합니다. 설치 없이 `node mcp/index.js`로 실행하기 위한 파일이며, `npm test`가 최신인지 검사합니다.

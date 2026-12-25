@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "axdraw",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Draw editable diagrams on the AXDraw whiteboard: flowcharts, mind maps, system architecture and process maps, as a new drawing or on a live shared canvas.",
   "author": { "name": "CDSA", "url": "https://axdraw.org" },
   "homepage": "https://mcp.axdraw.org",

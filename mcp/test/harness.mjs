@@ -26,16 +26,28 @@ export function summary() {
   return failed === 0;
 }
 
-export async function startSite({ port = 8811, vars = {} } = {}) {
+export async function startSite({ port = 8811, vars = {}, siteVars = {} } = {}) {
   const work = mkdtempSync(join(tmpdir(), "axdraw-mcp-"));
   const origin = `http://localhost:${port}`;
   const write = (name, text) => (writeFileSync(join(work, name), text), join(work, name));
   write(
     "front.js",
     `// Stands in for DNS: one port, two Workers. A test may choose its address.
+// /__store looks straight into the storage, past every rule under test.
 const MCP = ["/mcp", "/privacy", "/terms", "/support", "/mcp-home", "/.well-known/openai-apps-challenge"];
-export default { fetch(request, env) {
+const store = async (env, { op, key, keys = [key], value, meta, sql }) => {
+  if (op === "sql") return Response.json((await env.DB.prepare(sql).all()).results);
+  if (op === "keys") {
+    const [r2, kv] = await Promise.all([env.R2.list({ prefix: key }), env.KV.list({ prefix: key })]);
+    return Response.json({ r2: r2.objects.map((o) => o.key), kv: kv.keys.map((k) => k.name) });
+  }
+  if (op === "r2") for (let i = 0; i < keys.length; i += 50) await Promise.all(keys.slice(i, i + 50).map((one) => env.R2.put(one, value, meta ? { customMetadata: meta } : undefined)));
+  if (op === "kv") await env.KV.put(key, value);
+  return Response.json({ ok: true });
+};
+export default { async fetch(request, env) {
   const url = new URL(request.url);
+  if (url.pathname === "/__store") return store(env, await request.json());
   if (!MCP.includes(url.pathname)) return env.SITE.fetch(request);
   if (url.pathname === "/mcp-home") url.pathname = "/";
   const headers = new Headers(request.headers);
@@ -45,7 +57,7 @@ export default { fetch(request, env) {
   );
   const front = write(
     "front.toml",
-    `name = "front"\nmain = "front.js"\ncompatibility_date = "2026-08-01"\n[[services]]\nbinding = "SITE"\nservice = "axdraw"\n[[services]]\nbinding = "MCP"\nservice = "axdraw-mcp"\n`,
+    `name = "front"\nmain = "front.js"\ncompatibility_date = "2026-08-01"\n[[services]]\nbinding = "SITE"\nservice = "axdraw"\n[[services]]\nbinding = "MCP"\nservice = "axdraw-mcp"\n[[kv_namespaces]]\nbinding = "KV"\nid = "test"\n[[r2_buckets]]\nbinding = "R2"\nbucket_name = "axdraw-rooms"\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "axdraw-db"\ndatabase_id = "00000000-0000-0000-0000-000000000000"\n`,
   );
   // The real configurations, with only paths and storage names replaced.
   const site = write(
@@ -54,7 +66,8 @@ export default { fetch(request, env) {
       .replace('"worker/index.js"', JSON.stringify(join(ROOT, "worker/index.js")))
       .replace('"./dist"', JSON.stringify(join(ROOT, "dist")))
       .replace(/^id = ".*"$/m, 'id = "test"')
-      .replace(/^database_id = ".*"$/m, 'database_id = "00000000-0000-0000-0000-000000000000"'),
+      .replace(/^database_id = ".*"$/m, 'database_id = "00000000-0000-0000-0000-000000000000"') +
+      `\n[vars]\n${Object.entries(siteVars).map(([key, value]) => `${key} = ${JSON.stringify(value)}`).join("\n")}\n`,
   );
   const mcp = write(
     "mcp.toml",
@@ -92,7 +105,8 @@ export default { fetch(request, env) {
     }
     await new Promise((done) => setTimeout(done, 500));
   }
-  return { origin, mcp: `${origin}/mcp`, stop, logs: () => readFileSync(log, "utf8") };
+  const store = async (op, details) => (await fetch(`${origin}/__store`, { method: "POST", body: JSON.stringify({ op, ...details }) })).json();
+  return { origin, mcp: `${origin}/mcp`, stop, store, logs: () => readFileSync(log, "utf8") };
 }
 
 /** Calls one tool the way a 2026-07-28 client does. */

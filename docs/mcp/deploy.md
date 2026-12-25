@@ -1,10 +1,12 @@
 # 배포와 제출
 
-> 각 단계는 **대표 승인 후** 실행합니다. 2026-12-25에 승인을 받아 2단계(시험 배포)까지 실행했습니다. 3단계와 4단계는 하지 않았습니다.
+> 각 단계는 **대표 승인 후** 실행합니다. `axdraw-mcp.<계정>.workers.dev`는 이제 시험 서버가 아니라 **OpenAI 심사를 통과한 2.0.1 운영 서버**입니다. 이 브랜치의 삭제 기능과 2.1.0은 배포하지 않았습니다.
 
 ## 먼저 알아둘 것
 
-- 이 브랜치를 기본 브랜치에 합치면 기존 자동 배포가 **axdraw.org를 다시 배포합니다.** 사이트 동작을 바꾸는 코드는 없습니다. MCP Worker는 자동으로 배포되지 않습니다.
+- 이 브랜치를 기본 브랜치에 합치면 기존 자동 배포가 **axdraw.org를 다시 배포합니다.** 이제 여기에 [삭제 기능](deletion.md)이 들어 있어 **사이트 동작이 바뀝니다.** MCP Worker는 자동으로 배포되지 않습니다.
+- **사이트를 먼저, MCP 서버를 나중에** 배포합니다. 순서가 바뀌어도 고장 나지는 않지만, 사이트가 준비될 때까지 삭제 링크가 나오지 않습니다.
+- 문의 이메일과 `LEGAL_STATUS`는 Cloudflare에만 있습니다. `mcp/wrangler.toml`의 `keep_vars = true`가 배포할 때 이 값을 지킵니다. 배포 뒤 `/privacy`에 “초안” 표시가 다시 생기지 않았는지 확인합니다.
 - Cloudflare **Workers 유료 요금제가 필요합니다.** 무료 요금제의 CPU 한도는 요청당 10ms인데, 보통 그림은 1.5~40ms, 가장 큰 그림(60노드)은 0.7초까지 걸렸습니다(개발 컴퓨터에서 측정). 현재 계정의 시험 배포에서는 가장 큰 그림도 끊기지 않았습니다.
 - 기존 `axdraw` Worker와 같은 Cloudflare 계정에 배포해야 합니다.
 
@@ -18,9 +20,9 @@ npm ci && npm run build && cd mcp && npm ci && npm test
 npm run deploy:check
 ```
 
-## 2. 시험 배포
+## 2. MCP 서버 배포
 
-`mcp/` 폴더에서 실행합니다. `https://axdraw-mcp.<계정>.workers.dev` 주소가 생기고 axdraw.org는 바뀌지 않습니다.
+`mcp/` 폴더에서 실행합니다. **승인된 운영 서버가 바로 바뀝니다.** axdraw.org는 바뀌지 않습니다. `npm test`의 “tools and instructions are exactly the approved 2.0.1”이 통과해야 승인된 도구 정의가 유지됩니다.
 
 ```bash
 npx wrangler@4 deploy
@@ -62,13 +64,7 @@ npx @modelcontextprotocol/inspector@2 --cli https://axdraw-mcp.<계정>.workers.
 
 ## 3. 공개 주소
 
-`mcp/wrangler.toml`에서 다음을 바꾸고 다시 배포합니다.
-
-1. `SUPPORT_EMAIL`에 문의 이메일
-2. 정책 페이지를 승인했다면 `LEGAL_STATUS = "final"`
-3. `[[routes]]` 세 줄의 주석 해제 (`mcp.axdraw.org`)
-
-주소를 다르게 정하면 `mcp/plugin/`의 주소도 함께 바꿉니다.
+재심사에 미치는 영향과 순서는 [domain.md](domain.md)에 있습니다. 진행하기로 하면 `mcp/wrangler.toml`에서 `[[routes]]` 세 줄의 주석을 풀고(`workers_dev = true`는 유지) 다시 배포합니다.
 
 ## 4. OpenAI 제출
 

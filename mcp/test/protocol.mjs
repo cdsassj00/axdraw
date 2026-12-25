@@ -3,9 +3,13 @@
  * `wrangler dev`; then the stdio server against the same site.
  */
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { check, example, openLink, ROOT, section, startSite, summary, toolCaller } from "./harness.mjs";
 
+const approved = JSON.parse(readFileSync(new URL("approved-tools.json", import.meta.url), "utf8"));
+const definitions = (tools) => JSON.parse(JSON.stringify([...tools].sort((a, b) => a.name.localeCompare(b.name))));
 const site = await startSite({ port: 8812 });
 const roomOf = (url) => /#room=([A-Za-z0-9]+),([A-Za-z0-9_-]+)$/.exec(url).slice(1);
 const alive = (scene) => scene.elements.filter((element) => !element.isDeleted);
@@ -18,6 +22,9 @@ try {
     const client = new Client({ name: "test", version: "1" }, { versionNegotiation: { mode } });
     await client.connect(new StreamableHTTPClientTransport(new URL(site.mcp), { requestInit: { headers: { "x-test-ip": "198.51.100.1" } } }));
     const { tools } = await client.listTools();
+    // What OpenAI reviewed and published. A difference here means a new review:
+    // change the file only together with a submission.
+    check(`${mode}: tools and instructions are exactly the approved 2.0.1`, isDeepStrictEqual(definitions(tools), definitions(approved.tools)) && client.getInstructions() === approved.instructions);
     check(`${mode}: tools/list has the six tools`, tools.map((tool) => tool.name).sort().join() === [...TOOLS].sort().join());
     check(`${mode}: every hint is an explicit boolean`, tools.every((tool) => ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"].every((hint) => typeof tool.annotations[hint] === "boolean")));
     const result = await client.callTool({ name: "axdraw_create_drawing", arguments: example("flowchart-refund") });

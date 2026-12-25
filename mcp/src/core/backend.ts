@@ -4,7 +4,7 @@
  */
 
 import type { AxElement, BinaryFiles, SceneData } from "../../../src/types";
-import { decryptJson, encryptJson, generateKeyBytes, importAesKey, toBase64Url } from "../../../src/scene/crypto";
+import { decryptJson, encryptJson, generateKeyBytes, importAesKey, newOwnerKey, ownerProof, toBase64Url } from "../../../src/scene/crypto";
 import { parseScene } from "../../../src/scene/export";
 import { ToolError } from "./errors";
 import { LIMITS } from "./limits";
@@ -84,7 +84,14 @@ export function checkCount(elements: readonly AxElement[]): void {
   }
 }
 
-export async function saveShare(backend: Backend, scene: Scene): Promise<{ id: string; keyText: string }> {
+export interface SavedShare {
+  id: string;
+  keyText: string;
+  /** Deletes the drawing from AXDraw. null if the site recorded no owner. */
+  ownerKey: string | null;
+}
+
+export async function saveShare(backend: Backend, scene: Scene): Promise<SavedShare> {
   const data: SceneData = {
     type: "axdraw",
     version: 1,
@@ -95,11 +102,12 @@ export async function saveShare(backend: Backend, scene: Scene): Promise<{ id: s
   } as SceneData;
   const keyBytes = generateKeyBytes();
   const body = await encryptJson(await importAesKey(keyBytes, ["encrypt"]), data);
-  const response = await call(backend, "/api/scenes", { method: "POST", headers: BINARY, body });
+  const ownerKey = newOwnerKey();
+  const response = await call(backend, "/api/scenes", { method: "POST", headers: { ...BINARY, "x-owner-proof": await ownerProof(ownerKey) }, body });
   if (!response.ok) throw new ToolError("UNAVAILABLE", "AXDraw did not accept the drawing. Try again in a moment.");
-  const { id } = (await response.json()) as { id?: unknown };
+  const { id, owned } = (await response.json()) as { id?: unknown; owned?: unknown };
   if (typeof id !== "string" || !/^[A-Za-z0-9]+$/.test(id)) throw new ToolError("UNAVAILABLE", "AXDraw did not return a link. Try again in a moment.");
-  return { id, keyText: toBase64Url(keyBytes) };
+  return { id, keyText: toBase64Url(keyBytes), ownerKey: owned === true ? ownerKey : null };
 }
 
 export async function loadShare(backend: Backend, link: SceneLink): Promise<Scene> {

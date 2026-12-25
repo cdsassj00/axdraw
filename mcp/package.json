@@ -1,7 +1,7 @@
 {
   "name": "axdraw-mcp",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "description": "MCP server for axdraw.org: remote (Streamable HTTP on Cloudflare Workers) and local (stdio).",
   "scripts": {
@@ -12,6 +12,7 @@
     "test:unit": "node test/run.mjs unit",
     "test:protocol": "node test/run.mjs protocol",
     "test:rooms": "node test/run.mjs rooms",
+    "test:deletion": "node test/run.mjs deletion",
     "test:inspector": "node test/run.mjs inspector",
     "test:review": "node test/run.mjs review",
     "test:browser": "node test/run.mjs browser",

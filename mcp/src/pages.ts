@@ -60,7 +60,9 @@ const PRIVACY: Page = {
 <ul>
 <li>새 그림과 사본은 암호화된 상태로 저장되며 <strong>정해진 만료 기간이 없습니다</strong>. 저장된 것만으로는 내용을 풀 수 없지만, 링크를 가진 사람은 누구나 열 수 있습니다.</li>
 <li>실시간 캔버스의 변경은 그 캔버스에 암호화되어 저장되고, 지금 열어 둔 사람들에게 바로 전달됩니다. 지운 도형은 되돌리기와 동기화를 위해 ‘지워짐’ 표시로 암호화된 자료 안에 남습니다.</li>
-<li>삭제를 원하면 지원 창구로 알려 주세요. 그림을 찾는 데에는 링크에서 쉼표 앞부분까지만 필요합니다. <strong>쉼표 뒤의 키는 보내지 마세요.</strong></li>
+<li><strong>직접 삭제:</strong> 새 그림이나 사본을 만들면 AI의 답에 비공개 삭제 링크가 함께 나옵니다. 열어서 확인하면 저장된 그림, 복구용 이전 버전, 참여 코드가 모두 지워지고 되돌릴 수 없습니다. 삭제 링크를 가진 사람은 그 그림을 지울 수 있으니 남에게 주지 마세요.</li>
+<li><strong>삭제 요청:</strong> 삭제 링크가 없으면 지원 창구로 알려 주세요. 그림을 찾는 데에는 링크에서 쉼표 앞부분까지만 필요합니다. <strong>쉼표 뒤의 키는 보내지 마세요.</strong> 링크만으로는 만든 사람을 확인할 수 없어서, 먼저 링크를 막고 14일 동안 이의가 없으면 지웁니다. 급한 개인정보 노출은 바로 지웁니다.</li>
+<li>삭제한 뒤에는 다시 저장되지 않도록 그림 번호, 삭제 시각, 확인용 해시값만 남깁니다. 다른 사람이 이미 저장한 사본과 AI 도우미의 대화 기록은 지울 수 없습니다.</li>
 </ul>
 <h2>4. 전달받는 곳</h2>
 <ul>
@@ -95,7 +97,9 @@ const PRIVACY: Page = {
 <ul>
 <li>New drawings and copies are stored encrypted, <strong>with no fixed expiry</strong>. The stored data cannot be read on its own, but anyone with the link can open it.</li>
 <li>Changes to a live canvas are stored encrypted with that canvas and sent at once to the people who have it open. Deleted objects stay in the encrypted data, marked as deleted, for undo and syncing.</li>
-<li>To have a drawing removed, contact support. We need only the part of the link before the comma. <strong>Do not send the key after the comma.</strong></li>
+<li><strong>Deleting it yourself:</strong> when a new drawing or copy is made, the assistant's answer includes a private delete link. Opening and confirming it erases the stored drawing, its earlier recovery versions and its join codes, for good. Whoever has that link can delete the drawing, so keep it to yourself.</li>
+<li><strong>Asking us:</strong> without a delete link, contact support. We need only the part of the link before the comma. <strong>Do not send the key after the comma.</strong> A link does not prove who made a drawing, so we first block it and erase it if nobody objects within 14 days. Urgent exposure of personal data is erased at once.</li>
+<li>After a deletion we keep only the drawing's ID, the time and a verification hash, so that it cannot be saved again. Copies other people already saved, and your assistant's conversation history, are beyond our reach.</li>
 </ul>
 <h2>4. Who receives data</h2>
 <ul>
@@ -147,6 +151,7 @@ const SUPPORT: Page = {
 <dl>
 <dt>실시간 캔버스 링크는 어디에 있나요?</dt><dd><a href="${options.siteOrigin}">AXDraw</a>에서 실시간 협업을 시작한 뒤 링크를 복사하세요. #room= 으로 시작하는 부분이 끝까지 있어야 합니다.</dd>
 <dt>공유 링크의 그림을 고쳐 달라고 했더니 새 링크가 나왔어요.</dt><dd>공유 링크(#share=)는 그 순간의 사본이라 바뀌지 않습니다. 고친 내용은 새 링크에 담깁니다.</dd>
+<dt>만든 그림을 완전히 지우고 싶어요.</dt><dd>그림을 만들 때 AI가 함께 알려 준 삭제 링크를 열고 확인하세요. 링크가 없으면 위 주소로 쉼표 앞부분만 보내 주세요.</dd>
 <dt>실수로 지웠어요.</dt><dd>같은 대화에서 “방금 지운 것을 되돌려줘”라고 말하면 됩니다.</dd>
 <dt>RATE_LIMITED</dt><dd>1분쯤 뒤에 다시 해 주세요.</dd>
 <dt>WRONG_KEY, INVALID_LINK</dt><dd>링크가 잘렸을 가능성이 큽니다. 다시 복사해 주세요.</dd>
@@ -158,6 +163,7 @@ const SUPPORT: Page = {
 <dl>
 <dt>Where is the live link?</dt><dd>Start Live collaboration in <a href="${options.siteOrigin}">AXDraw</a> and copy the link, including everything from #room= on.</dd>
 <dt>I asked to change a shared drawing and got a new link.</dt><dd>A share link (#share=) is a snapshot that never changes. The changed version has its own link.</dd>
+<dt>How do I erase a drawing for good?</dt><dd>Open the delete link the assistant gave you with the drawing and confirm. Without it, send us the part of the drawing's link before the comma.</dd>
 <dt>Something was deleted by mistake.</dt><dd>In the same conversation, say “bring back what you just deleted”.</dd>
 <dt>RATE_LIMITED</dt><dd>Wait about a minute and try again.</dd>
 <dt>WRONG_KEY, INVALID_LINK</dt><dd>The link was probably cut off. Copy it again.</dd>
