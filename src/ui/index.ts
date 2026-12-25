@@ -1333,6 +1333,9 @@ function openBoardsDialog(app: App): void {
             type: "button",
             text: t("Delete"),
             onclick: () => {
+              // In an account the earlier versions go too, so nothing could bring it back.
+              const saved = app.cloud.account && (board.cloudSynced || board.remote);
+              if (saved && !window.confirm(t("Delete this canvas from your account, with its earlier versions? This cannot be undone."))) return;
               app.deleteBoard(board.id);
               renderRows();
             },

@@ -151,7 +151,8 @@ import {
   type BoardMeta,
 } from "./scene/storage";
 import { createShareLink, loadSharedScene, shareIdFromHash } from "./scene/share";
-import { CollabSession, ROOM_HASH_PATTERN, roomDrawingCount } from "./scene/collab";
+import { CollabSession, ROOM_HASH_PATTERN, roomDrawingCount, RoomGone } from "./scene/collab";
+import { clearOwnedShares, deleteDrawing, rememberShare, type OwnedShare } from "./scene/ownership";
 import { CloudSync, type CloudHost } from "./scene/cloudSync";
 import { adoptCloudFromHash, disconnectCloud, loginAccount, registerCloud, signupAccount } from "./scene/cloud";
 import { mergeElements } from "./scene/merge";
@@ -162,7 +163,9 @@ import {
   listRecentRooms,
   renameRecentRoom,
   roomBoardId,
+  roomOwnerKey,
   setRoomBoard,
+  setRoomOwner,
   unlinkRoomBoard,
 } from "./scene/recentRooms";
 import { t } from "./i18n";
@@ -3443,8 +3446,9 @@ export class App implements CloudHost {
       }
       this.collab = session;
       this.notify();
-    } catch {
-      // Offline: the canvas still works locally and merges on the next visit.
+    } catch (error) {
+      if (error instanceof RoomGone) this.roomGone(room.id, error.state);
+      // Otherwise offline: the canvas still works locally and merges on the next visit.
     }
   }
 
@@ -3488,7 +3492,8 @@ export class App implements CloudHost {
       return;
     }
     try {
-      const url = await createShareLink(this.elements, this.files, this.state);
+      const { id, url, owner } = await createShareLink(this.elements, this.files, this.state);
+      if (owner) rememberShare({ id, owner, name: this.currentBoardName(), created: Date.now() });
       await navigator.clipboard.writeText(url);
       this.onMessage?.(t("Share link copied to clipboard"));
     } catch (error) {
@@ -3589,7 +3594,7 @@ export class App implements CloudHost {
     // account has them first.
     await this.cloud.flushRooms();
     if (this.collab) this.disconnectRoom();
-    const mine = listBoards().filter((board) => board.cloudSynced || board.remote);
+    const mine = listBoards().filter((board) => board.cloudSynced || board.remote || board.cloudDeleted);
     const wasOpen = currentBoardId();
     disconnectCloud();
     // The room list is the account's too, and each entry is a key to a room:
@@ -3598,6 +3603,7 @@ export class App implements CloudHost {
     // A teacher's board owner keys must not stay on a shared computer; the
     // account has them and brings them back on the next login.
     clearClassBoardRecords();
+    clearOwnedShares();
     try {
       localStorage.removeItem("axdraw:rooms-synced");
     } catch {
@@ -3646,6 +3652,7 @@ export class App implements CloudHost {
         const room = { id: this.collab.id, key: this.collab.keyText };
         setBoardLink(currentBoardId(), { room });
         setRoomBoard(room.id, room.key, currentBoardId());
+        if (this.collab.ownerKey) setRoomOwner(room.id, this.collab.ownerKey);
         this.cloud.changed();
         this.notify();
       }
@@ -3654,6 +3661,49 @@ export class App implements CloudHost {
     } catch (error) {
       this.onError?.(error instanceof Error ? error.message : "Could not start collaboration");
     }
+  }
+
+  /** The open canvas was deleted from the account elsewhere and lives only here. */
+  isDeletedFromAccount(): boolean {
+    return Boolean(getBoard(currentBoardId())?.cloudDeleted);
+  }
+
+  /** Whether the open room was made by this person, who may then delete it. */
+  ownsRoom(): boolean {
+    return Boolean(this.collab && roomOwnerKey(this.collab.id));
+  }
+
+  /** Deletes the open room from the server, for everyone. This canvas keeps its drawing. */
+  async deleteRoom(): Promise<void> {
+    const id = this.collab?.id;
+    const owner = id && roomOwnerKey(id);
+    if (!owner) return;
+    await deleteDrawing("room", id, owner);
+    // The server closes this tab's connection too; this covers one that was down.
+    this.roomGone(id, "deleted");
+  }
+
+  /** Deletes a snapshot link's drawing. Copies people already opened are theirs. */
+  async deleteShare(share: OwnedShare): Promise<void> {
+    await deleteDrawing("share", share.id, share.owner);
+  }
+
+  /**
+   * A room this browser knew is gone from the server. What is on screen stays
+   * in this canvas; a deleted room is also unlinked, so that nothing tries to
+   * go back to it. A held one may return, and keeps its link.
+   */
+  roomGone(id: string, state: "deleted" | "held"): void {
+    const wasOpen = this.collab?.id === id;
+    if (wasOpen) this.disconnectRoom();
+    const board = findBoardByRoom(id);
+    if (state === "deleted") {
+      if (board) setBoardLink(board.id, { room: undefined });
+      forgetRoom(id);
+      this.cloud.changed();
+    }
+    if (wasOpen || board) this.onMessage?.(t(state === "deleted" ? "This room was deleted from the server. What you see is kept in this canvas only." : "This room is closed while a deletion request is checked. What you see is kept in this canvas."));
+    this.notify();
   }
 
   /** Stops sharing this canvas live. The canvas keeps its drawing. */
@@ -3772,7 +3822,11 @@ export class App implements CloudHost {
       this.onMessage?.(t("Joined the collaboration room"));
       this.notify();
     } catch (error) {
-      this.onError?.(error instanceof Error ? error.message : "Could not join the room");
+      if (error instanceof RoomGone) {
+        this.roomGone(match[1], error.state);
+        history.replaceState(null, "", location.pathname + location.search);
+      }
+      this.onError?.(error instanceof Error ? t(error.message) : "Could not join the room");
     }
   }
 

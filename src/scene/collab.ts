@@ -25,7 +25,8 @@ import type { App } from "../app";
 import type { AxElement, BinaryFiles } from "../types";
 import { randomId } from "../utils/random";
 import { t } from "../i18n";
-import { decryptJson, encryptJson, fromBase64Url, generateKeyBytes, importAesKey, toBase64Url } from "./crypto";
+import { decryptJson, encryptJson, fromBase64Url, generateKeyBytes, importAesKey, newOwnerKey, ownerProof, toBase64Url } from "./crypto";
+import { roomState } from "./ownership";
 import { rememberRoom } from "./recentRooms";
 import { API_BASE } from "./share";
 
@@ -74,8 +75,20 @@ function websocketUrl(roomId: string): string {
   return `${protocol}//${base.host}/api/rooms/${roomId}/ws`;
 }
 
+/** The room was deleted by its owner, or is held while a deletion is checked. */
+export class RoomGone extends Error {
+  constructor(readonly state: "deleted" | "held") {
+    super(state === "deleted" ? "This room was deleted by its owner" : "This room is closed while a deletion request is checked");
+  }
+}
+
+/** How the server closes the connections of a room that is gone (worker/deletion.js). */
+const CLOSED_GONE = 4410;
+
 export class CollabSession {
   readonly url: string;
+  /** Set on a room made here: what deletes it from the server. */
+  ownerKey: string | null = null;
   private readonly app: App;
   private readonly selfId = randomId();
   private key: CryptoKey | null = null;
@@ -136,8 +149,20 @@ export class CollabSession {
   }
 
   /** Creates a fresh room and connects to it. */
-  static create(app: App): Promise<CollabSession> {
-    return new CollabSession(app, randomId(), generateKeyBytes()).connect();
+  static async create(app: App): Promise<CollabSession> {
+    const roomId = randomId();
+    const ownerKey = newOwnerKey();
+    // Before anyone can have the link: a room in use can no longer be claimed.
+    const owned = await fetch(`${API_BASE}/api/rooms/${roomId}/owner`, {
+      method: "POST",
+      headers: { "x-owner-proof": await ownerProof(ownerKey) },
+      signal: AbortSignal.timeout(5000),
+    })
+      .then(async (response) => ((await response.json()) as { owned?: boolean }).owned === true)
+      .catch(() => false);
+    const session = await new CollabSession(app, roomId, generateKeyBytes()).connect();
+    if (owned) session.ownerKey = ownerKey;
+    return session;
   }
 
   /**
@@ -173,6 +198,7 @@ export class CollabSession {
       try {
         const response = await fetch(`${API_BASE}/api/rooms/${this.roomId}/scene`, { cache: "no-store" });
         this.noteVersion(response);
+        if (response.status === 410) return this.endGone(await goneState(response));
         if (response.ok) {
           const scene = await decryptJson<{ elements: AxElement[]; files: BinaryFiles }>(
             this.key,
@@ -285,6 +311,7 @@ export class CollabSession {
     const response = await fetch(`${API_BASE}/api/rooms/${this.roomId}/scene`, { cache: "no-store" });
     if (this.closed) return false;
     this.noteVersion(response);
+    if (response.status === 410) this.endGone(await goneState(response));
     if (!response.ok) return response.status === 404;
     const scene = await decryptJson<{ elements: AxElement[]; files: BinaryFiles }>(this.key, await response.arrayBuffer());
     if (this.closed) return false;
@@ -332,6 +359,7 @@ export class CollabSession {
           // which is why the hidden-tab flush below matters more.
           ...(unloading ? { keepalive: true } : {}),
         });
+        if (response.status === 410) return this.endGone(await goneState(response));
         if (response.status === 409) {
           // Someone saved since this copy was loaded: take their save, then
           // save the union. Overwriting it is how work used to get lost.
@@ -385,7 +413,8 @@ export class CollabSession {
       // The app never sees this object, so nothing else will tidy it up.
       this.closed = true;
       this.cursorLayer.remove();
-      throw error;
+      const state = await roomState(this.roomId);
+      throw state === "deleted" || state === "held" ? new RoomGone(state) : error;
     }
     const move = (event: PointerEvent) => this.sendCursor(event);
     this.app.container.addEventListener("pointermove", move);
@@ -431,14 +460,18 @@ export class CollabSession {
       };
       ws.onmessage = (event) => void this.receive(event.data as ArrayBuffer);
       ws.onerror = () => reject(new Error("Could not reach the collaboration server"));
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         this.ws = null;
+        if (event.code === CLOSED_GONE) {
+          this.endGone(event.reason === "held" ? "held" : "deleted");
+          return;
+        }
         // Reconnect only a session that was live: when the very first connect
         // fails, connect() rejects and the app never takes ownership of this
         // object, so retrying here would leave an unreachable session dialling
         // the relay every two seconds for the life of the page.
         if (!this.closed && this.everConnected) {
-          setTimeout(() => void this.openSocket().catch(() => undefined), 2000);
+          setTimeout(() => void this.openSocket().catch(() => this.checkGone()), 2000);
         }
       };
     });
@@ -593,10 +626,30 @@ export class CollabSession {
     this.raf = requestAnimationFrame(this.renderCursors);
   };
 
+  /** Coming back after a drop, a deleted room refuses the connection without saying why. */
+  private async checkGone(): Promise<void> {
+    if (this.closed) return;
+    const state = await roomState(this.roomId);
+    if (state === "deleted" || state === "held") this.endGone(state);
+  }
+
+  /** The room is gone from the server: stop, save nothing, tell the app. */
+  private endGone(state: "deleted" | "held"): void {
+    if (this.closed) return;
+    this.dispose();
+    this.app.roomGone(this.roomId, state);
+  }
+
   destroy(): void {
     // Flush before closing: the throttle window is several seconds, and
     // leaving is exactly when the last edits must not be lost.
     this.flushSave();
+    this.dispose();
+  }
+
+  private dispose(): void {
+    if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
+    this.saveTimer = null;
     this.cancelFraming();
     window.removeEventListener("pagehide", this.onPageHide);
     document.removeEventListener("visibilitychange", this.onVisibility);
@@ -612,6 +665,11 @@ export class CollabSession {
   }
 }
 
+async function goneState(response: Response): Promise<"deleted" | "held"> {
+  const { error } = (await response.json().catch(() => ({}))) as { error?: string };
+  return error === "held" ? "held" : "deleted";
+}
+
 /**
  * How many live elements a room has saved on the server. null when that
  * cannot be told — offline, a server error — so callers never treat "could
@@ -621,6 +679,7 @@ export async function roomDrawingCount(roomId: string, keyText: string): Promise
   try {
     const response = await fetch(`${API_BASE}/api/rooms/${roomId}/scene`, { cache: "no-store" });
     if (response.status === 404) return 0;
+    if (response.status === 410) return (await goneState(response)) === "deleted" ? 0 : null;
     if (!response.ok) return null;
     const key = await importAesKey(fromBase64Url(keyText));
     const scene = await decryptJson<{ elements?: AxElement[] }>(key, await response.arrayBuffer());

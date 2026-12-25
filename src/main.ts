@@ -5,6 +5,7 @@ import { watchForUpdates } from "./update";
 import { initSceneStore, readScene, sceneKeys } from "./scene/sceneStore";
 import { recoverOrphanedBoards } from "./scene/storage";
 import { isBoardOpen, openBoardBySlug } from "./ui/classBoard";
+import { openDeleteLink } from "./ui/deleteDrawing";
 import { joinWithCode } from "./ui/joinCode";
 
 const root = document.getElementById("root");
@@ -28,7 +29,8 @@ function start(): void {
   // owner's tab comes back to the room the next day instead of a private copy.
   const boardHash = /^#board=([A-Z0-9]{4,16})$/.exec(location.hash);
   const joinHash = /^#join=(\d{6})$/.exec(location.hash);
-  if (joinHash) void joinWithCode(app, joinHash[1]);
+  if (openDeleteLink(app)) void app.resumeRoom();
+  else if (joinHash) void joinWithCode(app, joinHash[1]);
   else if (boardHash) void openBoardBySlug(app, boardHash[1]);
   else if (location.hash.startsWith("#share=")) void app.loadFromShareLink();
   else if (location.hash.startsWith("#room=")) void app.joinCollabFromHash();
@@ -46,6 +48,7 @@ function start(): void {
   // this the paste appears to do nothing at all and the user sits in their own
   // canvas wondering why they cannot see anyone.
   window.addEventListener("hashchange", () => {
+    if (openDeleteLink(app)) return;
     const join = /^#join=(\d{6})$/.exec(location.hash);
     if (join) {
       void joinWithCode(app, join[1]);

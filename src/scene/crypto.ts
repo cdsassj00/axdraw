@@ -24,6 +24,19 @@ export function generateKeyBytes(): Uint8Array<ArrayBuffer> {
   return crypto.getRandomValues(new Uint8Array(16));
 }
 
+/**
+ * Made together with a drawing, but never part of its link: the server keeps
+ * only its proof, and deletes the drawing for no one who lacks it.
+ */
+export function newOwnerKey(): string {
+  return toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+export async function ownerProof(ownerKey: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ownerKey));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export function importAesKey(
   keyBytes: Uint8Array<ArrayBuffer>,
   usages: KeyUsage[] = ["encrypt", "decrypt"],

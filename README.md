@@ -218,7 +218,7 @@ npx wrangler d1 create axdraw-db
 
 **커피 후원(토스페이먼츠)**: `/coffee` 페이지의 결제는 서버 승인(confirm)이 있어야 완료됩니다. 최초 1회 시크릿 키 등록이 필요합니다 — 로컬에서 `npx wrangler secret put TOSS_SECRET_KEY` 실행 후 `live_sk_…` 값 붙여넣기 (또는 Cloudflare 대시보드 → Workers → axdraw → Settings → Variables → Add secret). 시크릿 키는 코드·채팅에 절대 노출하지 않습니다.
 
-Workers 무료 플랜(일 10만 요청, KV 1GB, R2 10GB, D1 5GB, Durable Objects 포함)으로 충분합니다. 서버 코드는 `worker/index.js` 하나가 전부입니다 — 스냅샷·방·클라우드 캔버스 저장(R2) + 협업 방(Durable Object) 중계 + 클라우드 계정·동의 기록(D1).
+Workers 무료 플랜(일 10만 요청, KV 1GB, R2 10GB, D1 5GB, Durable Objects 포함)으로 충분합니다. 서버 코드는 `worker/` 폴더가 전부입니다(그림을 완전히 지우는 부분은 [`worker/deletion.js`](docs/mcp/deletion.md)) — 스냅샷·방·클라우드 캔버스 저장(R2) + 협업 방(Durable Object) 중계 + 클라우드 계정·동의 기록(D1).
 
 **통합 테스트**: `npm run build && node tests/integration.mjs` — 실제 `worker/index.js`를 `wrangler dev`(로컬 Durable Object·R2·KV·D1, 매번 새 상태)로 띄우고, 교사·학생·두 번째 기기 등 여러 브라우저 프로필로 공유 링크, 실시간 방, 클라우드 저장을 끝까지 검증합니다. `vite preview`로 도는 `tests/e2e.mjs`는 서버가 없어서 이 부분을 볼 수 없었습니다.
 

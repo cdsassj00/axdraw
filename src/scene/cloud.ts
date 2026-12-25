@@ -52,6 +52,9 @@ export class CloudConflict extends Error {
   }
 }
 
+/** The canvas was deleted from the account; the server takes no more saves of it. */
+export class CloudDeleted extends Error {}
+
 export function cloudAccount(): CloudAccount | null {
   try {
     const raw = localStorage.getItem(ACCOUNT_KEY);
@@ -272,14 +275,21 @@ export async function deleteCloudAccount(account: CloudAccount): Promise<void> {
   storeAccount(null);
 }
 
-export async function listCloudCanvases(account: CloudAccount): Promise<CloudCanvasMeta[]> {
+export interface CloudList {
+  canvases: CloudCanvasMeta[];
+  /** Deleted for good, on any device. */
+  deleted: string[];
+}
+
+export async function listCloudCanvases(account: CloudAccount): Promise<CloudList> {
   const response = await cloudFetch(`${API_BASE}/api/cloud/canvases`, { headers: await authHeaders(account) });
   if (!response.ok) throw await failure(response, "Could not list cloud canvases");
-  const { canvases } = (await response.json()) as {
+  const { canvases, deleted = [] } = (await response.json()) as {
     canvases: { id: string; name: string; updated: number; size: number }[];
+    deleted?: string[];
   };
   const key = await keyFor(account.secret);
-  return Promise.all(
+  const named = await Promise.all(
     canvases.map(async (canvas) => {
       let name = "";
       try {
@@ -290,6 +300,7 @@ export async function listCloudCanvases(account: CloudAccount): Promise<CloudCan
       return { id: canvas.id, name, updated: canvas.updated, size: canvas.size };
     }),
   );
+  return { canvases: named, deleted };
 }
 
 /** Earlier server copies of a canvas, newest first. */
@@ -365,6 +376,7 @@ export async function pushCloudCanvas(
     const { updated } = (await response.json()) as { updated: number };
     throw new CloudConflict(updated);
   }
+  if (response.status === 410) throw new CloudDeleted();
   if (!response.ok) throw await failure(response, "Could not save to the cloud");
   return ((await response.json()) as { updated: number }).updated;
 }

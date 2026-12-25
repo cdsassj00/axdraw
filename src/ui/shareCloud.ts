@@ -12,6 +12,8 @@ import type { App } from "../app";
 import { t } from "../i18n";
 import { createJoinCode } from "../scene/joinCode";
 import { openJoinCodeDialog } from "./joinCode";
+import { ownedShares } from "../scene/ownership";
+import { confirmDeletion } from "./deleteDrawing";
 import { h } from "./dom";
 import { deleteCloudAccount, fetchAccount, setMarketingConsent } from "../scene/cloud";
 
@@ -105,11 +107,44 @@ export function openShareDialog(app: App): void {
               },
             })
           : null,
+        app.ownsRoom()
+          ? h("button", {
+              class: "secondary-btn danger-btn share-delete-room",
+              type: "button",
+              text: t("Delete the room…"),
+              title: t("Erases the room from the server for everyone. Only whoever started it can."),
+              onclick: () => confirmDeletion(app, "room", () => app.deleteRoom(), renderLive),
+            })
+          : null,
       ]),
       h("p", { class: "share-hint", text: t("Invite shows a six-digit code and a QR for the classroom screen, and a link to send by chat. All three open this same canvas.") }),
     );
   };
   renderLive();
+
+  const made = h("details", { class: "share-made" });
+  const renderMade = (): void => {
+    const shares = ownedShares();
+    made.hidden = !shares.length;
+    made.replaceChildren(
+      h("summary", { text: t("Snapshot links you made ({n})").replace("{n}", String(shares.length)) }),
+      ...shares.map((share) =>
+        h("div", { class: "board-row" }, [
+          h("span", { class: "share-made-name" }, [
+            h("span", { class: "board-name", text: share.name }),
+            h("span", { class: "board-date", text: new Date(share.created).toLocaleString() }),
+          ]),
+          h("button", {
+            class: "secondary-btn danger-btn share-delete",
+            type: "button",
+            text: t("Delete…"),
+            onclick: () => confirmDeletion(app, "share", () => app.deleteShare(share), renderMade),
+          }),
+        ]),
+      ),
+    );
+  };
+  renderMade();
 
   const snapshot = h("div", { class: "share-option" }, [
     h("div", { class: "share-option-head" }, [h("h3", { text: t("Send a copy — snapshot link") })]),
@@ -123,9 +158,10 @@ export function openShareDialog(app: App): void {
         class: "secondary-btn share-snapshot",
         type: "button",
         text: t("Copy snapshot link"),
-        onclick: () => void app.shareLink(),
+        onclick: () => void app.shareLink().then(renderMade),
       }),
     ]),
+    made,
   ]);
 
   modal("min(560px, 100%)", [
@@ -159,6 +195,9 @@ export function cloudChipLabel(app: App): { text: string; title: string; state: 
     case "error":
       return { text: t("☁ Not saved"), title: cloudErrorText(app.cloud.lastError), state: "error" };
     default:
+      if (app.isDeletedFromAccount()) {
+        return { text: t("☁ This browser only"), title: t("This canvas was deleted from your account on another device. It is kept in this browser and no longer uploaded."), state: "off" };
+      }
       return { text: t("☁ Saved"), title: who, state: "saved" };
   }
 }
