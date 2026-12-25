@@ -52,7 +52,13 @@ npx @modelcontextprotocol/inspector@2 --cli https://axdraw-mcp.<계정>.workers.
 | 서버 로그 | 링크, 키, 그림 내용 없음 |
 | 기존 `axdraw` Worker | 배포 전과 같음 |
 
-claude.ai에는 커넥터로 등록해 동작을 확인했습니다. ChatGPT와 Codex에서의 확인은 아직 기록하지 않았습니다.
+같은 날 대표가 실제 앱에 연결해 확인한 것:
+
+- ChatGPT: 아키텍처 생성(객체 22개), 마인드맵으로 변환(24개), 만든 도형을 브라우저에서 이동하고 실행 취소
+- 라이브 방: 5단계 프로세스 추가, 마지막 단계 수정, 다시 읽어 반영 확인
+- Claude: 도형 8개와 연결선 7개 생성
+
+아직 확인하지 않은 것: Codex.
 
 ## 3. 공개 주소
 
